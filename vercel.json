@@ -1,5 +1,11 @@
 {
   "git": { "deploymentEnabled": { "master": false } },
+  "functions": {
+    "api/recap.js": { "includeFiles": "private/recap/**" }
+  },
+  "redirects": [
+    { "source": "/private/:path*", "destination": "/portal", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/portal", "destination": "/Member Portal.dc.html" },
     { "source": "/", "destination": "/Music Club NITW.dc.html" }

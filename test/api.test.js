@@ -223,3 +223,22 @@ describe("_push", () => {
     assert.equal(await pushTo(null, ["Someone"], { title: "t" }), 0);
   });
 });
+
+describe("recap", () => {
+  const recap = require("../api/recap");
+  const folders = ["02 Abhinav M R", "13 Vydik", "23 Abhinav CC", "27 Yash", "36 Yash Veer", "50 Sarah"];
+  test("roster names map to their own recap folder", () => {
+    assert.equal(recap.folderFor("Chivukula Vydik", folders), "13 Vydik");
+    assert.equal(recap.folderFor("Abhinav Madathil", folders), "02 Abhinav M R");
+    assert.equal(recap.folderFor("Yash Veer Singh", folders), "36 Yash Veer");
+    assert.equal(recap.folderFor("Yash Kumar", folders), "27 Yash");
+    assert.equal(recap.folderFor("Sarah Banerjee", folders), "50 Sarah");
+    assert.equal(recap.folderFor("Nobody Here", folders), null);
+  });
+  test("refuses without a sign-in", async () => {
+    process.env.SUPABASE_URL = "https://x.test"; process.env.SUPABASE_SERVICE_ROLE_KEY = "k";
+    const res = await call(recap, { method: "GET" });
+    delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    assert.equal(res.statusCode, 401);
+  });
+});

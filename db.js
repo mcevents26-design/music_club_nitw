@@ -360,3 +360,19 @@ export async function subscribe(onChange) {
     .subscribe();
   return () => c.removeChannel(ch);
 }
+
+// MC Recap '26: the signed-in member's own slides as blob URLs (the server only hands out yours)
+export async function loadRecap() {
+  if (!serverMode) return [];
+  const c = await client();
+  const { data } = await c.auth.getSession();
+  const headers = { Authorization: "Bearer " + (data.session?.access_token || "") };
+  const url = q => new URL("./api/recap" + q, window.location.href);
+  const res = await fetch(url(""), { headers });
+  if (!res.ok) return [];
+  const { slides = [] } = await res.json();
+  return Promise.all(slides.map(async name => {
+    const r = await fetch(url("?slide=" + encodeURIComponent(name)), { headers });
+    return { name, src: URL.createObjectURL(await r.blob()) };
+  }));
+}

@@ -125,6 +125,9 @@
         <span style="font-size:13.5px;font-weight:600">{{ me.name }}</span>
         <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.45)">{{ me.meta }}</span>
       </div>
+      <sc-if value="{{ hasRecap }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ openRecap }}" title="Your MC Recap '26" style="padding:8px 12px;border-radius:999px;border:none;background:#ff4fa3;color:#111;font-size:12px;font-weight:700;cursor:pointer" style-hover="background:#c6f432">Recap '26</button>
+      </sc-if>
       <div style="position:relative">
         <button onClick="{{ toggleNotifs }}" style="position:relative;width:34px;height:34px;border-radius:8px;border:1px solid rgba(243,241,236,.18);background:transparent;color:rgba(243,241,236,.7);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center" style-hover="border-color:#d1682e;color:#f3f1ec">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13a2 2 0 0 0 4 0"/><path d="M13 6c0-2.76-2.24-5-5-5S3 3.24 3 6c0 3.5-1.5 5-1.5 5h13S13 9.5 13 6z"/></svg>
@@ -903,6 +906,24 @@
   <a href="Music Club NITW.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase">← Back to the site</a>
 </footer>
 
+<sc-if value="{{ recapOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position:fixed;inset:0;z-index:100;background:rgba(10,10,12,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px">
+  <audio id="recap-song" src="assets/recap/song.mp4" autoplay loop></audio>
+  <img src="{{ recapSrc }}" alt="MC Recap '26 slide" onClick="{{ recapNext }}" style="display:block;width:min(100%, calc(78vh * 9 / 16));height:auto;border-radius:14px;cursor:pointer">
+  <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.5)">tap to continue</span>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%">
+    <sc-if value="{{ recapHasPrev }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ recapPrev }}" style="padding:10px 16px;border-radius:999px;border:1px solid rgba(243,241,236,.25);background:transparent;color:#f3f1ec;font-size:14px;cursor:pointer">← Back</button>
+    </sc-if>
+    <a href="{{ recapSrc }}" download="{{ recapFile }}" style="padding:10px 16px;border-radius:999px;background:#c6f432;color:#111;font-size:14px;font-weight:700">Save</a>
+    <sc-if value="{{ recapHasNext }}" hint-placeholder-val="{{ true }}">
+      <button onClick="{{ recapNext }}" style="padding:10px 20px;border-radius:999px;border:none;background:#ff4fa3;color:#111;font-size:14px;font-weight:700;cursor:pointer">Next →</button>
+    </sc-if>
+    <button onClick="{{ recapClose }}" style="padding:10px 16px;border-radius:999px;border:1px solid rgba(243,241,236,.25);background:transparent;color:#f3f1ec;font-size:14px;cursor:pointer">Close</button>
+  </div>
+</div>
+</sc-if>
+
 </div>
 </x-dc>
 <script>if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js")</script>
@@ -1089,6 +1110,7 @@ class Component extends DCLogic {
       this.setState({
         account, user: name, bookings: d.bookings, profiles: d.profiles, moms: d.minutes, songs: d.songs || [], dbEvents, dbErr: ""
       }, () => this.loadProfile(name));
+      if (this.recapFor !== name) { this.recapFor = name; this.db.loadRecap().then(recap => this.setState({ recap, recapIdx: undefined })).catch(() => {}); }
       this.db.pushStatus().then(pushState => this.setState({ pushState })).catch(() => {});
     } catch (e) {
       this.setState({ dbErr: String(e.message || e) });
@@ -1368,7 +1390,24 @@ class Component extends DCLogic {
       });
     }
 
+    // MC Recap '26: intro for everyone, then this member's own slides (fetched privately from /api/recap)
+    const recap = st.recap && st.recap.length ? [{ name: "Recap Intro.png", src: "assets/recap/Recap%20Intro.png" }, ...st.recap] : [];
+    const recapSeenKey = "mc-recap-seen:" + me;
+    let recapIdx = st.recapIdx;
+    if (recapIdx === undefined) { try { recapIdx = recap.length && !localStorage.getItem(recapSeenKey) ? 0 : -1; } catch (e) { recapIdx = -1; } }
+    const slide = recap[recapIdx];
+    // browsers block sound until a tap, so every tap (re)starts the song if it isn't playing yet
+    const song = () => { const a = document.getElementById("recap-song"); if (a && a.paused) a.play().catch(() => {}); };
+    const closeRecap = () => { try { localStorage.setItem(recapSeenKey, "1"); } catch (e) {} this.setState({ recapIdx: -1 }); };
     return {
+      hasRecap: recap.length > 0, recapOpen: !!(me && slide),
+      recapSrc: slide ? slide.src : "", recapFile: "MC-Recap-26-" + (slide ? slide.name : ""),
+      recapPos: (recapIdx + 1) + " / " + recap.length,
+      recapHasPrev: recapIdx > 0, recapHasNext: recapIdx < recap.length - 1, recapLast: recapIdx === recap.length - 1,
+      openRecap: () => this.setState({ recapIdx: 0 }),
+      recapPrev: () => { song(); this.setState({ recapIdx: recapIdx - 1 }); },
+      recapNext: () => (song(), recapIdx < recap.length - 1 ? this.setState({ recapIdx: recapIdx + 1 }) : closeRecap()),
+      recapClose: closeRecap,
       signedIn: !!me, signedOut: !me,
       me: me ? { name: me, meta: (ROSTER.find(r => r[0] === me) || [])[1] || "member" } : { name: "", meta: "" },
       toggleNotifs: () => this.setState({ notifsOpen: !st.notifsOpen }),
@@ -1457,7 +1496,7 @@ class Component extends DCLogic {
       googleSignIn: () => { if (this.db) this.db.signInWithGoogle(); },
       signOut: () => {
         if (this.db && this.db.serverMode) this.db.signOut();
-        this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false });
+        this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [] }); this.recapFor = null;
       },
       onMine: st.tab === "mine", onSongs: st.tab === "songs", onDay: st.tab === "day", onJam: st.tab === "jam", onSkills: st.tab === "skills", onProfile: st.tab === "profile", onMinutes: st.tab === "minutes", onEvents: st.tab === "events",
       goMine: () => this.setState({ tab: "mine" }), goSongs: () => this.setState({ tab: "songs" }), goDay: () => this.setState({ tab: "day" }), goJam: () => this.setState({ tab: "jam" }), goSkills: () => this.setState({ tab: "skills" }),
