@@ -234,6 +234,7 @@ describe("recap", () => {
     assert.equal(recap.folderFor("Yash Kumar", folders), "27 Yash");
     assert.equal(recap.folderFor("Sarah Banerjee", folders), "50 Sarah");
     assert.equal(recap.folderFor("Nobody Here", folders), null);
+    assert.equal(recap.folderFor("Sreevinayak", ["09 Vinayak"]), "09 Vinayak");
   });
   test("refuses without a sign-in", async () => {
     process.env.SUPABASE_URL = "https://x.test"; process.env.SUPABASE_SERVICE_ROLE_KEY = "k";

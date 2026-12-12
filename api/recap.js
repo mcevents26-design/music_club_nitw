@@ -11,7 +11,11 @@ const { createClient } = require("@supabase/supabase-js");
 
 const DIR = path.join(process.cwd(), "private", "recap");
 // recap folders named differently from the roster
-const ALIAS = { "Abhinav Madathil": "02 Abhinav M R", "Samuel": "11 Sam", "Yashaswini": "21 Yashishwini", "Dhiyaneshwar": "37 Dhiyan" };
+const ALIAS = {
+  "Abhinav Madathil": "02 Abhinav M R", "Samuel": "11 Sam", "Yashaswini": "21 Yashishwini", "Dhiyaneshwar": "37 Dhiyan",
+  "Sreevinayak": "09 Vinayak", "Nadendla Srinivas Dastagiri": "04 Srinivasa", "Sarita Balla": "33 Sari",
+  "Vismth Sarangamath": "31 Vismith", "Abhinav Sasikumar Nair": "23 Abhinav CC"
+};
 
 // "Chivukula Vydik" -> "13 Vydik": every word of the folder name must be in the roster name;
 // most words wins, so "Yash Veer X" gets "36 Yash Veer", not "27 Yash"
