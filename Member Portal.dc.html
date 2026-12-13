@@ -1181,6 +1181,7 @@ class Component extends DCLogic {
       }, () => { this.loadProfile(name); this.pullChat(); this.syncCallChannels(); });
       if (this.recapFor !== name) { this.recapFor = name; this.db.loadRecap().then(recap => this.setState({ recap, recapIdx: undefined })).catch(() => {}); }
       this.db.pushStatus().then(pushState => this.setState({ pushState })).catch(() => {});
+      this.db.prepareMeet().catch(() => {});
     } catch (e) {
       this.setState({ dbErr: String(e.message || e) });
     }
@@ -1768,7 +1769,10 @@ class Component extends DCLogic {
         if (!st.evTitle.trim() || !st.evDate || !st.evTime) return this.setState({ evErr: "Fill title, date and time first" });
         this.setState({ evMeetBusy: true, evErr: "" });
         try {
-          const link = await this.db.createMeet({ title: st.evTitle.trim(), date: st.evDate, time: st.evTime, description: st.evDesc.trim() });
+          // made on the creator's own Google account so they host it; the people picked go on the guest list
+          const guests = (st.evAllMembers ? ROSTER.map(r => r[0]) : st.evParticipants || [])
+            .map(p => (ROSTER.find(r => r[0] === p) || [])[7]).filter(Boolean);
+          const link = await this.db.createMeet({ title: st.evTitle.trim(), date: st.evDate, time: st.evTime, description: st.evDesc.trim(), attendees: guests, hint: st.account?.email });
           this.setState({ evMeet: link, evMeetBusy: false });
         } catch (e) { this.setState({ evErr: e.message, evMeetBusy: false }); }
       },
