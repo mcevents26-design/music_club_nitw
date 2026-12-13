@@ -407,10 +407,20 @@ export async function loadMessages(bandId) {
   return data;
 }
 
-export async function sendMessage(bandId, author, body) {
+// tagged = true when the message @-tags someone: the server then reads the saved message and
+// notifies exactly the people tagged in it
+export async function sendMessage(bandId, author, body, tagged) {
   const c = await client();
-  const { error } = await c.from("band_messages").insert({ band_id: bandId, author, body });
+  const { data, error } = await c.from("band_messages").insert({ band_id: bandId, author, body }).select("id").single();
   if (error) throw error;
+  if (tagged) {
+    const { data: s } = await c.auth.getSession();
+    fetch(new URL("./api/band-call", window.location.href), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + (s.session?.access_token || "") },
+      body: JSON.stringify({ band: bandId, message: data.id })
+    }).catch(() => {});
+  }
 }
 
 // A band's private call channel (only the band can join it). Returns { send, leave }.
