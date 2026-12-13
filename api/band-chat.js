@@ -1,0 +1,51 @@
+// Band chat messages, encrypted at rest (see _chatkey.js). Only band members get through.
+//   GET  ?band=ID          the band's last 500 messages, decrypted
+//   POST { band, text }    saves a message as you; returns { id }
+// Browsers can't write band_messages directly any more (supabase-chat-server-key.sql), so nothing lands there unencrypted.
+//
+// Env vars: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CHAT_KEY
+
+const { createClient } = require("@supabase/supabase-js");
+const { seal, open, isSealed } = require("./_chatkey");
+
+const UNREADABLE = "This message could not be read.";
+
+module.exports = async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN || "");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  if (req.method === "OPTIONS") return res.status(200).end();
+  if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ error: "GET or POST only" });
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.CHAT_KEY) return res.status(500).json({ error: "Chat is not configured" });
+
+  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!token) return res.status(401).json({ error: "Sign in first" });
+  const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const { data: auth } = await sb.auth.getUser(token);
+  const email = auth?.user?.email;
+  if (!email) return res.status(401).json({ error: "Sign in first" });
+  const { data: me } = await sb.from("members").select("name").ilike("email", email).maybeSingle();
+  if (!me) return res.status(403).json({ error: "Members only" });
+
+  const bandId = Number(req.method === "GET" ? (req.query || {}).band : (req.body || {}).band);
+  const { data: band } = await sb.from("bands").select("id,members").eq("id", bandId).maybeSingle();
+  if (!band || !(band.members || []).includes(me.name)) return res.status(403).json({ error: "Not your band" });
+
+  if (req.method === "POST") {
+    const text = String((req.body || {}).text || "").trim();
+    if (!text || text.length > 4000) return res.status(400).json({ error: "A message is 1 to 4000 characters." });
+    const { data, error } = await sb.from("band_messages").insert({ band_id: band.id, author: me.name, body: seal(text) }).select("id").single();
+    if (error) return res.status(500).json({ error: error.message });
+    return res.status(200).json({ id: data.id });
+  }
+
+  const { data: rows, error } = await sb.from("band_messages").select("id,author,body,created_at").eq("band_id", band.id).order("created_at").limit(500);
+  if (error) return res.status(500).json({ error: error.message });
+  // messages saved in plain text before encryption: encrypt them in place now.
+  // "e1:" ones were encrypted in the browser earlier; only the browser can read those, so they pass through untouched.
+  const plain = rows.filter(m => !isSealed(m.body) && !m.body.startsWith("e1:"));
+  await Promise.all(plain.map(m => sb.from("band_messages").update({ body: seal(m.body) }).eq("id", m.id)));
+  return res.status(200).json(rows.map(m => {
+    try { return { ...m, body: open(m.body) }; } catch (e) { return { ...m, body: UNREADABLE }; }
+  }));
+};

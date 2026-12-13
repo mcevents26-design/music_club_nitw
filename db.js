@@ -434,9 +434,7 @@ async function myDevice(member) {
   return d;
 }
 
-let e2eOn = false;      // the SQL has been run: never send a band message unencrypted
-const bandKeys = {};    // band id → raw chat key, in memory only
-export const isEncrypted = bandId => !!bandKeys[bandId];
+const bandKeys = {};    // band id → raw chat key, in memory only (only to read messages sent while encryption was on)
 
 // Unlocks the chat keys of my bands on this browser, starts a key for bands that have none,
 // and seals the key for bandmates' devices that don't have it yet. Safe to call on every load.
@@ -444,8 +442,7 @@ export async function unlockBands(me, bands) {
   if (!serverMode || !bands.length) return;
   const c = await client();
   const probe = await c.from("band_keys").select("band_id,device_id,sealed").in("band_id", bands.map(b => b.id));
-  if (probe.error) return; // supabase-chat-e2e.sql not run yet: chats stay as they were
-  e2eOn = true;
+  if (probe.error) return; // supabase-chat-e2e.sql not run: nothing encrypted to read
   const dev = await myDevice(me);
   const reg = await c.from("member_keys").upsert({ device_id: dev.id, member_name: me, pub: dev.pub }, { onConflict: "device_id", ignoreDuplicates: true });
   if (reg.error) throw reg.error;
@@ -474,27 +471,35 @@ export async function unlockBands(me, bands) {
   }
 }
 
-export async function loadMessages(bandId) {
+// Messages go through api/band-chat, which encrypts them before they reach the database (key kept in Vercel).
+async function chatApi(query, body) {
   const c = await client();
-  const { data, error } = await c.from("band_messages").select("id,author,body,created_at").eq("band_id", bandId).order("created_at").limit(500);
-  if (error) throw error;
+  const { data: s } = await c.auth.getSession();
+  const r = await fetch(new URL("./api/band-chat" + query, window.location.href), {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + (s.session?.access_token || "") },
+    body: body && JSON.stringify(body)
+  });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(out.error || "Chat is unavailable right now.");
+  return out;
+}
+
+export async function loadMessages(bandId) {
+  const data = await chatApi("?band=" + bandId);
   const raw = bandKeys[bandId];
   return Promise.all(data.map(async m => {
-    if (!m.body.startsWith(ENC)) return m; // sent before encryption was switched on
-    try { return { ...m, body: await decryptText(raw, m.body) }; }
-    catch (e) { return { ...m, body: "This message cannot be read on this device yet. It will become available once a band member opens the portal." }; }
+    if (!m.body.startsWith(ENC)) return m;
+    try { return { ...m, body: await decryptText(raw, m.body) }; } // from the short end-to-end period: only browsers held that key
+    catch (e) { return { ...m, body: "This message was sent while end-to-end encryption was on. It can be read only on a device that holds the chat key." }; }
   }));
 }
 
-// tagged = names @-tagged in the message: the server can't read it any more, so it's told who to notify
-// (it still checks they're in the band)
+// tagged = names @-tagged in the message; the server reads the message itself and checks they're in the band
 export async function sendMessage(bandId, author, text, tagged) {
-  const c = await client();
-  if (e2eOn && !bandKeys[bandId]) throw new Error("This chat is locked on this device until a band member opens the portal.");
-  const body = bandKeys[bandId] ? await encryptText(bandKeys[bandId], text) : text;
-  const { data, error } = await c.from("band_messages").insert({ band_id: bandId, author, body }).select("id").single();
-  if (error) throw error;
+  const data = await chatApi("", { band: bandId, text });
   if (tagged && tagged.length) {
+    const c = await client();
     const { data: s } = await c.auth.getSession();
     fetch(new URL("./api/band-call", window.location.href), {
       method: "POST",
