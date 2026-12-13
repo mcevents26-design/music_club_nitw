@@ -141,6 +141,16 @@ describe("band-call (ring the band)", () => {
     const r = await ring("good");
     assert.equal(r.statusCode, 200);
   });
+
+  test("missed call: only a band member can send it, and it doesn't ring again", async () => {
+    const missed = () => call(bandCall, { body: { band: 1, missed: true }, headers: { authorization: "Bearer good" } });
+    tables.bands = [{ id: 1, song_id: 5, members: ["Bob", "Carol"] }];
+    assert.equal((await missed()).statusCode, 403);
+    tables.bands = [{ id: 1, song_id: 5, members: ["Alice", "Bob"] }];
+    const r = await missed();
+    assert.equal(r.statusCode, 200);
+    assert.ok(!("rung" in r.body), "a missed call isn't a new ring");
+  });
 });
 
 test("a call stops ringing when someone else joins or the caller hangs up", () => {
