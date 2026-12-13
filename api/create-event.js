@@ -35,6 +35,9 @@ module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") return res.status(200).end();
+  // the portal makes Meets on the creator's own Google account (so they host it) and needs the
+  // OAuth client id for that; a client id is public by design, the secret never leaves the server
+  if (req.method === "GET") return res.status(200).json({ client_id: process.env.GOOGLE_CLIENT_ID || null });
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
 
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;

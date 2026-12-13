@@ -147,8 +147,17 @@ describe("create-event", () => {
     }
   });
 
-  test("rejects non-POST", async () => {
-    assert.equal((await call(createEvent, { method: "GET" })).statusCode, 405);
+  test("rejects other methods", async () => {
+    assert.equal((await call(createEvent, { method: "PUT" })).statusCode, 405);
+  });
+
+  test("GET hands out only the public client id, never the secret", async () => {
+    process.env.GOOGLE_CLIENT_ID = "public-id.apps.googleusercontent.com";
+    process.env.GOOGLE_CLIENT_SECRET = "very-secret";
+    const r = await call(createEvent, { method: "GET" });
+    delete process.env.GOOGLE_CLIENT_ID; delete process.env.GOOGLE_CLIENT_SECRET;
+    assert.equal(r.statusCode, 200);
+    assert.deepEqual(r.body, { client_id: "public-id.apps.googleusercontent.com" });
   });
 });
 
