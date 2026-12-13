@@ -24,6 +24,7 @@ function query(rows) {
 require("@supabase/supabase-js").createClient = () => ({
   auth: { getUser: async t => ({ data: { user: { good: { email: "alice@student.nitw.ac.in" }, outsider: { email: "eve@gmail.com" } }[t] || null } }) },
   from: name => query(tables[name] || []),
+  rpc: () => query([]),
 });
 require("nodemailer").createTransport = () => ({ sendMail: async m => { sent.push(m); } });
 
