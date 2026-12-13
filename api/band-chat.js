@@ -24,11 +24,14 @@ module.exports = async (req, res) => {
   const { data: auth } = await sb.auth.getUser(token);
   const email = auth?.user?.email;
   if (!email) return res.status(401).json({ error: "Sign in first" });
-  const { data: me } = await sb.from("members").select("name").ilike("email", email).maybeSingle();
-  if (!me) return res.status(403).json({ error: "Members only" });
-
+  // who you are, the band and (for GET) its messages, all at once; nothing is returned until membership is checked
   const bandId = Number(req.method === "GET" ? (req.query || {}).band : (req.body || {}).band);
-  const { data: band } = await sb.from("bands").select("id,members").eq("id", bandId).maybeSingle();
+  const [{ data: me }, { data: band }, msgs] = await Promise.all([
+    sb.from("members").select("name").ilike("email", email).maybeSingle(),
+    sb.from("bands").select("id,members").eq("id", bandId).maybeSingle(),
+    req.method === "GET" ? sb.from("band_messages").select("id,author,body,created_at").eq("band_id", bandId).order("created_at").limit(500) : null
+  ]);
+  if (!me) return res.status(403).json({ error: "Members only" });
   if (!band || !(band.members || []).includes(me.name)) return res.status(403).json({ error: "Not your band" });
 
   if (req.method === "POST") {
@@ -39,7 +42,7 @@ module.exports = async (req, res) => {
     return res.status(200).json({ id: data.id });
   }
 
-  const { data: rows, error } = await sb.from("band_messages").select("id,author,body,created_at").eq("band_id", band.id).order("created_at").limit(500);
+  const { data: rows, error } = msgs;
   if (error) return res.status(500).json({ error: error.message });
   // messages saved in plain text before encryption: encrypt them in place now.
   // "e1:" ones were encrypted in the browser earlier; only the browser can read those, so they pass through untouched.
