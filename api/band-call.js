@@ -1,6 +1,7 @@
 // Band chat phone notifications:
 //   { band }           rings the band: "X is calling" to everyone else, repeated every 5s for ~30s until someone joins
 //                      or the caller hangs up (the call itself is WebRTC in the browser)
+//   { band, missed }   "Missed call from X", sent by the caller's page when nobody picked up
 //   { band, message }  "X tagged you": read from the saved message, so only names really @-tagged in it get one
 //
 // Env vars: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, VAPID_* (see _push.js)
@@ -86,6 +87,14 @@ module.exports = async (req, res) => {
   }
 
   const others = band.members.filter(n => n !== me.name);
+  if ((req.body || {}).missed) {
+    // same tag as the ringing one, so it replaces "… is calling" on the phone
+    const sent = await pushTo(sb, others, {
+      title: "Missed call from " + me.name, body: songName + " · voice call", missed: true,
+      url: "/portal?chat=" + band.id, tag: "band-call-" + band.id, ttl: 3600
+    });
+    return res.status(200).json({ sent });
+  }
   const ringing = {
     title: me.name + " is calling",
     body: songName + " · tap to join the voice call",

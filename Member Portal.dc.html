@@ -1278,6 +1278,8 @@ class Component extends DCLogic {
   onCallMsg(id, m) {
     if (this.call && this.state.callBand === id) this.call.handle(m).catch(() => {});
     else if (m && m.kind === "ring" && m.from !== this.state.user) this.ring(id, m.from);
+    // the caller gave up: stop ringing here too
+    else if (m && m.kind === "leave" && this.state.ringing && this.state.ringing.band === id && m.from === this.state.ringing.from) this.stopRing();
   }
   ring(band, from) {
     if (this.call) return;
@@ -1314,7 +1316,7 @@ class Component extends DCLogic {
     const [ch, voice] = await Promise.all([this.chans[id], import("./voice.js")]);
     const call = this.call = voice.createCall({ me, send: ch.send, onPeers: callPeers => {
       if (this.call !== call) return;
-      if (callPeers.length) this.ringTone(false); // someone picked up
+      if (callPeers.length) { this.ringTone(false); this.unanswered = null; } // someone picked up
       this.setState({ callPeers });
     } });
     this.setState({ callBand: id, callPeers: [], callMuted: false, ringing: null });
@@ -1322,14 +1324,22 @@ class Component extends DCLogic {
     catch (e) { this.call = null; this.ringTone(false); return this.setState({ callBand: null, dbErr: "Microphone blocked: allow it in your browser settings to call" }); }
     if (ringOthers) {
       ch.send({ kind: "ring", from: me }); this.db.ringBand(id).catch(() => {});
-      // same 45s the others' ring lasts
-      this.ringT = setTimeout(() => { if (this.call === call && !this.state.callPeers.length) this.ringTone(false); }, 45000);
+      this.unanswered = id;
+      // nobody picked up in the 45s the others' phones ring: end it as a missed call, like WhatsApp
+      this.ringT = setTimeout(() => { if (this.call === call && !this.state.callPeers.length) this.endCall(); }, 45000);
     }
   }
   endCall() {
     if (!this.call) return;
     clearTimeout(this.ringT); this.ringTone(false);
-    this.call.leave();
+    this.call.leave(); // first, so the server stops re-ringing before the missed-call notification goes out
+    // hung up (or timed out) before anyone joined: "missed call" in the chat + on the band's phones
+    if (this.unanswered) {
+      const id = this.unanswered;
+      this.db.sendMessage(id, this.state.user, "📞 Missed voice call").then(() => this.pullChat()).catch(() => {});
+      this.db.ringBand(id, true).catch(() => {});
+    }
+    this.unanswered = null;
     this.call = null;
     this.setState({ callBand: null, callPeers: [], callMuted: false });
   }

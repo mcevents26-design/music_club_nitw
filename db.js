@@ -402,13 +402,15 @@ export async function bandChannel(bandId, onMsg) {
 }
 
 // rings everyone else in the band on their phones; the server checks you're in the band
-export async function ringBand(bandId) {
+// missed = the call ended unanswered: "Missed call from …" replaces the ringing notification
+export async function ringBand(bandId, missed) {
   const c = await client();
   const { data } = await c.auth.getSession();
   await fetch(new URL("./api/band-call", window.location.href), {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token || "") },
-    body: JSON.stringify({ band: bandId })
+    body: JSON.stringify({ band: bandId, ...(missed ? { missed: true } : {}) }),
+    keepalive: true // still goes out if the caller hangs up by closing the page
   });
 }
 
