@@ -377,6 +377,30 @@ export async function sendMessage(bandId, author, body) {
   if (error) throw error;
 }
 
+// A band's private call channel (only the band can join it). Returns { send, leave }.
+export async function bandChannel(bandId, onMsg) {
+  const c = await client();
+  await c.realtime.setAuth(); // private channels check the member's login, not just the anon key
+  const ch = c.channel("band-call:" + bandId, { config: { private: true } })
+    .on("broadcast", { event: "sig" }, ({ payload }) => onMsg(payload))
+    .subscribe();
+  return {
+    send: payload => ch.send({ type: "broadcast", event: "sig", payload }),
+    leave: () => c.removeChannel(ch)
+  };
+}
+
+// rings everyone else in the band on their phones; the server checks you're in the band
+export async function ringBand(bandId) {
+  const c = await client();
+  const { data } = await c.auth.getSession();
+  await fetch(new URL("./api/band-call", window.location.href), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token || "") },
+    body: JSON.stringify({ band: bandId })
+  });
+}
+
 // Live updates so a booking made on one phone shows up on everyone else's.
 export async function subscribe(onChange) {
   if (!serverMode) return () => {};

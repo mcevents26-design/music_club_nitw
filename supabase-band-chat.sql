@@ -71,3 +71,24 @@ create or replace function prune_band_chats() returns int as $$
 $$ language sql security definer set search_path = public;
 revoke execute on function prune_band_chats() from public, anon, authenticated;
 grant execute on function prune_band_chats() to service_role;
+
+-- Voice calls: the call setup messages travel over private realtime channels named "band-call:<band id>".
+-- Only that band may listen or send on its channel. The audio itself goes phone-to-phone, never through Supabase.
+drop policy if exists "band call listen" on realtime.messages;
+create policy "band call listen" on realtime.messages for select to authenticated
+  using (
+    realtime.messages.extension = 'broadcast'
+    and realtime.topic() like 'band-call:%'
+    and exists (select 1 from public.bands b
+                where b.id::text = split_part(realtime.topic(), ':', 2)
+                  and (select name from public.me()) = any(b.members))
+  );
+drop policy if exists "band call send" on realtime.messages;
+create policy "band call send" on realtime.messages for insert to authenticated
+  with check (
+    realtime.messages.extension = 'broadcast'
+    and realtime.topic() like 'band-call:%'
+    and exists (select 1 from public.bands b
+                where b.id::text = split_part(realtime.topic(), ':', 2)
+                  and (select name from public.me()) = any(b.members))
+  );

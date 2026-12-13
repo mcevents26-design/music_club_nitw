@@ -30,6 +30,7 @@ require("nodemailer").createTransport = () => ({ sendMail: async m => { sent.pus
 
 const notifyNewEvent = require("../api/notify-new-event");
 const notifyEvents = require("../api/notify-events");
+const bandCall = require("../api/band-call");
 
 async function call(handler, { method = "POST", body = {}, headers = {} } = {}) {
   const res = {
@@ -117,5 +118,27 @@ describe("notify-events (reminder cron)", () => {
     assert.equal(r.body.sent, 1);
     assert.ok(!sent[0].html.includes("<img src=x"));
     assert.ok(!sent[0].html.includes("<script>x"));
+  });
+});
+
+describe("band-call (ring the band)", () => {
+  const ring = (token, band = 1) => call(bandCall, { body: { band }, headers: token ? { authorization: "Bearer " + token } : {} });
+
+  test("401 without a token, 403 for someone off the roster", async () => {
+    tables.bands = [{ id: 1, song_id: 5, members: ["Alice", "Bob"] }];
+    assert.equal((await ring(null)).statusCode, 401);
+    assert.equal((await ring("outsider")).statusCode, 403);
+  });
+
+  test("a club member outside the band can't ring it", async () => {
+    tables.bands = [{ id: 1, song_id: 5, members: ["Bob", "Carol"] }];
+    assert.equal((await ring("good")).statusCode, 403);
+  });
+
+  test("a band member can ring their band", async () => {
+    tables.bands = [{ id: 1, song_id: 5, members: ["Alice", "Bob"] }];
+    tables.songs = [{ id: 5, name: "Tum Hi Ho" }];
+    const r = await ring("good");
+    assert.equal(r.statusCode, 200);
   });
 });
