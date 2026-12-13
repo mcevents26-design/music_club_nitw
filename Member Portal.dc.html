@@ -226,6 +226,7 @@
     <div class="mc-ptabs" style="display:flex;gap:4px;padding:0 28px">
       <button onClick="{{ goMine }}" class="tab {{ mineTabClass }}">My slots</button>
       <button onClick="{{ goSongs }}" class="tab {{ songsTabClass }}">My songs</button>
+      <button onClick="{{ goChat }}" class="tab {{ chatTabClass }}">Band chats</button>
       <sc-if value="{{ managedDay }}" hint-placeholder-val="{{ false }}"><button onClick="{{ goDay }}" class="tab {{ dayTabClass }}">My day</button></sc-if>
       <button onClick="{{ goJam }}" class="tab {{ jamTabClass }}">Jam room</button>
       <button onClick="{{ goSkills }}" class="tab {{ skillsTabClass }}">Members &amp; skills</button>
@@ -469,6 +470,43 @@
   </section>
   </sc-if>
 
+  <sc-if value="{{ onChat }}" hint-placeholder-val="{{ false }}">
+  <section style="padding:32px 28px 56px;display:flex;flex-direction:column;gap:20px;max-width:760px">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <h2 style="margin:0;font-family:'Archivo Black',sans-serif;font-size:30px;letter-spacing:-.015em">Band chats</h2>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;line-height:1.6;color:rgba(243,241,236,.45)">only the band can read a chat · it's deleted after 4 weeks with no slot booked for the song · start one from a song in My songs</span>
+    </div>
+    <sc-if value="{{ noBands }}" hint-placeholder-val="{{ false }}">
+      <div style="padding:20px;border:1px solid rgba(243,241,236,.12);background:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(243,241,236,.4)">no band chats yet — open My songs and tap "start band chat" on a song you play with others</div>
+    </sc-if>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">
+      <sc-for list="{{ bandList }}" as="b" hint-placeholder-count="2">
+        <button onClick="{{ b.open }}" class="{{ b.cls }}" style="padding:7px 14px;border-radius:999px;font-size:12.5px;cursor:pointer">{{ b.label }}</button>
+      </sc-for>
+    </div>
+    <sc-if value="{{ chatOpen }}" hint-placeholder-val="{{ false }}">
+      <div style="border:1px solid rgba(243,241,236,.12);background:#1a1a1a;display:flex;flex-direction:column">
+        <div style="padding:14px 16px;border-bottom:1px solid rgba(243,241,236,.1);display:flex;flex-direction:column;gap:4px">
+          <span style="font-family:'Archivo Black',sans-serif;font-size:17px">{{ chatTitle }}</span>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.45)">{{ chatWho }}</span>
+        </div>
+        <div style="height:min(55vh,460px);overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column-reverse;gap:10px">
+          <sc-for list="{{ chatMsgs }}" as="m" hint-placeholder-count="3">
+            <div style="align-self:{{ m.align }};max-width:80%;padding:9px 12px;border-radius:10px;background:{{ m.bg }};display:flex;flex-direction:column;gap:4px">
+              <span style="font-family:'JetBrains Mono',monospace;font-size:9.5px;color:rgba(243,241,236,.45)">{{ m.author }} · {{ m.when }}</span>
+              <span style="font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere">{{ m.body }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="padding:12px;border-top:1px solid rgba(243,241,236,.1);display:flex;gap:8px;align-items:flex-end">
+          <textarea value="{{ chatText }}" onChange="{{ onChatText }}" onKeyDown="{{ chatKey }}" rows="1" maxlength="2000" placeholder="message the band…" style="flex:1;padding:11px 13px;border-radius:8px;border:1px solid rgba(243,241,236,.2);background:#171716;color:#f3f1ec;font-size:15px;line-height:1.4;resize:vertical"></textarea>
+          <button onClick="{{ sendChat }}" style="padding:11px 20px;border-radius:999px;border:none;background:#d1682e;color:#1a1a1a;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#3d8dbd">Send</button>
+        </div>
+      </div>
+    </sc-if>
+  </section>
+  </sc-if>
+
   <sc-if value="{{ onSongs }}" hint-placeholder-val="{{ false }}">
   <section style="padding:32px 28px 56px;display:flex;flex-direction:column;gap:24px">
     <div style="display:flex;flex-direction:column;gap:8px">
@@ -503,6 +541,9 @@
               </sc-for>
             </div>
             <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#f3f1ec">next → {{ sc.next }}</span>
+            <sc-if value="{{ sc.chatAction }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ sc.chatAction }}" style="align-self:flex-start;padding:8px 14px;border-radius:999px;border:1px solid rgba(209,104,46,.5);background:transparent;color:#d1682e;font-family:'JetBrains Mono',monospace;font-size:11px;cursor:pointer" style-hover="background:rgba(209,104,46,.12)">{{ sc.chatLabel }}</button>
+            </sc-if>
           </div>
         </sc-for>
       </div>
@@ -1083,7 +1124,7 @@ class Component extends DCLogic {
       this.setState({ server: this.db.serverMode });
       if (!this.db.serverMode) return;
       this.off = this.db.onAuthChange(() => this.pull());
-      this.unsub = await this.db.subscribe(() => this.pull());
+      this.unsub = await this.db.subscribe(p => p && p.table === "band_messages" ? this.pullChat() : this.pull());
       await this.pull();
     } catch (e) {
       this.setState({ dbErr: String(e.message || e) });
@@ -1097,7 +1138,7 @@ class Component extends DCLogic {
     const account = await this.db.currentUser();
     if (!account) return this.setState({ user: null, account: null });
     try {
-      const [d, dbEvents] = await Promise.all([this.db.load(), this.db.loadEvents().catch(() => [])]);
+      const [d, dbEvents, bands] = await Promise.all([this.db.load(), this.db.loadEvents().catch(() => []), this.db.loadBands()]);
       // ponytail: poor-man's cron — every portal visit triggers the reminder check
       fetch(new URL("./api/notify-events", window.location.href)).catch(() => {});
       // RLS returns empty members list for non-club accounts — hard block them
@@ -1108,14 +1149,26 @@ class Component extends DCLogic {
       ROSTER.length = 0; ROSTER.push(...d.members);
       const name = (d.members.find(r => (r[7] || "").toLowerCase() === account.email.toLowerCase()) || [])[0] || account.name;
       this.setState({
-        account, user: name, bookings: d.bookings, profiles: d.profiles, moms: d.minutes, songs: d.songs || [], dbEvents, dbErr: ""
-      }, () => this.loadProfile(name));
+        account, user: name, bookings: d.bookings, profiles: d.profiles, moms: d.minutes, songs: d.songs || [], dbEvents, bands, dbErr: ""
+      }, () => { this.loadProfile(name); this.pullChat(); });
       if (this.recapFor !== name) { this.recapFor = name; this.db.loadRecap().then(recap => this.setState({ recap, recapIdx: undefined })).catch(() => {}); }
       this.db.pushStatus().then(pushState => this.setState({ pushState })).catch(() => {});
     } catch (e) {
       this.setState({ dbErr: String(e.message || e) });
     }
   }
+
+  // messages of the open band chat; a chat that got deleted just closes
+  async pullChat() {
+    const id = this.state.chatBand;
+    if (!id || !this.db) return;
+    if (!(this.state.bands || []).some(b => b.id === id)) return this.setState({ chatBand: null, chatMsgs: [] });
+    try {
+      const chatMsgs = await this.db.loadMessages(id);
+      if (this.state.chatBand === id) this.setState({ chatMsgs });
+    } catch (e) { this.setState({ dbErr: String(e.message || e) }); }
+  }
+  openChat(id) { this.setState({ tab: "chat", chatBand: id, chatMsgs: [], chatText: "" }, () => this.pullChat()); }
 
   persist(next) {
     const s = { ...this.state, ...next };
@@ -1498,13 +1551,45 @@ class Component extends DCLogic {
         if (this.db && this.db.serverMode) this.db.signOut();
         this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [] }); this.recapFor = null;
       },
-      onMine: st.tab === "mine", onSongs: st.tab === "songs", onDay: st.tab === "day", onJam: st.tab === "jam", onSkills: st.tab === "skills", onProfile: st.tab === "profile", onMinutes: st.tab === "minutes", onEvents: st.tab === "events",
-      goMine: () => this.setState({ tab: "mine" }), goSongs: () => this.setState({ tab: "songs" }), goDay: () => this.setState({ tab: "day" }), goJam: () => this.setState({ tab: "jam" }), goSkills: () => this.setState({ tab: "skills" }),
+      onMine: st.tab === "mine", onSongs: st.tab === "songs", onChat: st.tab === "chat", onDay: st.tab === "day", onJam: st.tab === "jam", onSkills: st.tab === "skills", onProfile: st.tab === "profile", onMinutes: st.tab === "minutes", onEvents: st.tab === "events",
+      goMine: () => this.setState({ tab: "mine" }), goSongs: () => this.setState({ tab: "songs" }), goChat: () => this.setState({ tab: "chat" }), goDay: () => this.setState({ tab: "day" }), goJam: () => this.setState({ tab: "jam" }), goSkills: () => this.setState({ tab: "skills" }),
       goMinutes: () => this.setState({ tab: "minutes" }),
       goEvents: () => this.setState({ tab: "events" }),
       goProfile: () => { this.setState({ tab: "profile", saveNote: "", saveStatus: "", pwNote: "", pwStatus: "" }); this.loadProfile(me); },
       mineTabClass: st.tab === "mine" ? "tab-active" : "tab-inactive",
       songsTabClass: st.tab === "songs" ? "tab-active" : "tab-inactive",
+      chatTabClass: st.tab === "chat" ? "tab-active" : "tab-inactive",
+      ...(() => {
+        const songName = id => (st.songs.find(x => x.id === id) || {}).name || "song";
+        const bands = (st.bands || []).map(b => ({ ...b, song: songName(b.song_id) })).sort((a, b) => a.song.localeCompare(b.song));
+        const open = bands.find(b => b.id === st.chatBand);
+        const when = t => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+        const send = () => {
+          const body = (st.chatText || "").trim();
+          if (!body || !open) return;
+          this.setState({ chatText: "" });
+          this.db.sendMessage(open.id, me, body).then(() => this.pullChat())
+            .catch(e => this.setState({ chatText: body, dbErr: String(e.message || e) }));
+        };
+        return {
+          bandList: bands.map(b => ({
+            label: b.song + " · " + b.members.length, cls: b.id === st.chatBand ? "chip-on" : "chip-off",
+            open: () => this.openChat(b.id)
+          })),
+          noBands: !bands.length, chatOpen: !!open,
+          chatTitle: open ? open.song : "", chatWho: open ? open.members.join(", ") : "",
+          // newest first inside a column-reverse box, so the view sits at the latest message on its own
+          chatMsgs: (st.chatMsgs || []).slice().reverse().map(m => ({
+            author: m.author === me ? "you" : m.author, body: m.body, when: when(m.created_at),
+            align: m.author === me ? "flex-end" : "flex-start", bg: m.author === me ? "rgba(209,104,46,.18)" : "#222"
+          })),
+          chatText: st.chatText || "",
+          onChatText: e => this.setState({ chatText: e.target.value.slice(0, 2000) }),
+          sendChat: send,
+          // Enter sends, Shift+Enter is a new line
+          chatKey: e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }
+        };
+      })(),
       dayTabClass: st.tab === "day" ? "tab-active" : "tab-inactive",
       jamTabClass: st.tab === "jam" ? "tab-active" : "tab-inactive",
       skillsTabClass: st.tab === "skills" ? "tab-active" : "tab-inactive",
@@ -1954,7 +2039,7 @@ class Component extends DCLogic {
           // TIMES[0] starts at 9 AM, each slot is 1h
           const start = new Date(Math.floor(m / 10000), Math.floor(m / 100) % 100 - 1, m % 100 + dayOrder.indexOf(day), 9 + TIMES.indexOf(t));
           const ident = this.songIdent(rec);
-          const d = songMap[ident.key] || (songMap[ident.key] = { names: {}, total: 0, thisWk: 0, lastWk: 0, last: null, next: null, nextLabel: "", band: new Set() });
+          const d = songMap[ident.key] || (songMap[ident.key] = { names: {}, total: 0, thisWk: 0, lastWk: 0, last: null, next: null, nextLabel: "", band: new Set(), id: ident.id });
           d.names[ident.name] = (d.names[ident.name] || 0) + 1;
           if (m === thisMon) d.thisWk++;
           if (m === lastMon) d.lastWk++;
@@ -1972,7 +2057,16 @@ class Component extends DCLogic {
         const cards = Object.values(songMap).map(d => ({
           song: Object.entries(d.names).sort((a, b) => b[1] - a[1])[0][0], total: d.total, thisWk: d.thisWk, lastWk: d.lastWk, last: ago(d.last),
           trend: d.thisWk > d.lastWk ? "▲" + (d.thisWk - d.lastWk) : d.thisWk < d.lastWk ? "▼" + (d.lastWk - d.thisWk) : "",
-          band: d.band.size ? [...d.band] : ["solo"], next: d.nextLabel || "—"
+          band: d.band.size ? [...d.band] : ["solo"], next: d.nextLabel || "—",
+          ...(() => {
+            // a chat needs a real song (an id) and at least one bandmate
+            const chat = d.id && (st.bands || []).find(b => b.song_id === d.id);
+            if (chat) return { chatLabel: "open band chat →", chatAction: () => this.openChat(chat.id) };
+            if (!d.id || !d.band.size || !SERVER) return { chatLabel: "", chatAction: null };
+            return { chatLabel: "start band chat →", chatAction: () => this.db.createBand(d.id, [me, ...d.band], me)
+              .then(id => this.pull().then(() => this.openChat(id)))
+              .catch(e => this.setState({ dbErr: String(e.message || e) })) };
+          })()
         }));
         return { mySongCards: cards, hasMySongs: cards.length > 0, noMySongs: cards.length === 0, mySongsCount: cards.length + (cards.length === 1 ? " song" : " songs") };
       })(),

@@ -30,6 +30,9 @@ module.exports = async (req, res) => {
   const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const now = new Date();
 
+  // band chats whose song has had no slot for 4 weeks go away; errors only mean supabase-band-chat.sql isn't run yet
+  await sb.rpc("prune_band_chats").then(() => {}, () => {});
+
   const { data: events, error } = await sb.from("events").select("*").gte("event_date", now.toISOString().slice(0, 10));
   if (error) return res.status(500).json({ error: error.message });
 

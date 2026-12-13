@@ -347,11 +347,43 @@ export async function deleteEvent(id) {
   if (error) throw error;
 }
 
+/* ---------- band chats (supabase-band-chat.sql) ---------- */
+// The database only hands back bands you're in and their messages, so nothing here filters.
+
+export async function loadBands() {
+  if (!serverMode) return [];
+  const c = await client();
+  const { data, error } = await c.from("bands").select("id,song_id,members,created_at");
+  return error ? [] : data; // table missing = feature off, not an error
+}
+
+export async function createBand(songId, members, by) {
+  const c = await client();
+  const { data, error } = await c.from("bands").insert({ song_id: songId, members, created_by: by }).select("id").single();
+  if (error) throw error;
+  return data.id;
+}
+
+export async function loadMessages(bandId) {
+  const c = await client();
+  const { data, error } = await c.from("band_messages").select("id,author,body,created_at").eq("band_id", bandId).order("created_at").limit(500);
+  if (error) throw error;
+  return data;
+}
+
+export async function sendMessage(bandId, author, body) {
+  const c = await client();
+  const { error } = await c.from("band_messages").insert({ band_id: bandId, author, body });
+  if (error) throw error;
+}
+
 // Live updates so a booking made on one phone shows up on everyone else's.
 export async function subscribe(onChange) {
   if (!serverMode) return () => {};
   const c = await client();
   const ch = c.channel("mc-portal")
+    .on("postgres_changes", { event: "*", schema: "public", table: "bands" }, onChange)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "band_messages" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "minutes" }, onChange)
