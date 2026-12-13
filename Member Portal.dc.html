@@ -1289,34 +1289,46 @@ class Component extends DCLogic {
   }
   stopRing() { clearTimeout(this.ringT); this.ringTone(false); this.setState({ ringing: null }); }
   // two short beeps every 2s, like a phone. ponytail: the browser stays silent until you've tapped the page once (autoplay rule)
-  ringTone(on) {
+  // back = the caller's "tring-tring" while waiting for someone to pick up (lower, softer)
+  ringTone(on, back) {
     clearInterval(this.toneT);
     if (!on) return;
     try {
       const ac = this.ac || (this.ac = new (window.AudioContext || window.webkitAudioContext)());
       if (ac.resume) ac.resume();
-      const beep = () => { for (const t of [0, 0.3]) {
+      const beep = () => { for (const t of back ? [0, 0.6] : [0, 0.3]) {
         const o = ac.createOscillator(), g = ac.createGain(), at = ac.currentTime + t;
-        o.frequency.value = 480; g.gain.setValueAtTime(0.25, at); g.gain.setValueAtTime(0, at + 0.22);
-        o.connect(g).connect(ac.destination); o.start(at); o.stop(at + 0.22);
+        const len = back ? 0.4 : 0.22;
+        o.frequency.value = back ? 400 : 480; g.gain.setValueAtTime(back ? 0.12 : 0.25, at); g.gain.setValueAtTime(0, at + len);
+        o.connect(g).connect(ac.destination); o.start(at); o.stop(at + len);
       } };
-      beep(); this.toneT = setInterval(beep, 2000);
+      beep(); this.toneT = setInterval(beep, back ? 3000 : 2000);
     } catch (e) {}
   }
   async startCall(id, ringOthers) {
     this.endCall();
     if (!this.chans || !this.chans[id]) return;
+    // start the ringback right on the tap: phones refuse sound that starts after an await
+    this.ringTone(!!ringOthers, true);
     const me = this.state.user;
     const [ch, voice] = await Promise.all([this.chans[id], import("./voice.js")]);
-    this.ringTone(false);
-    const call = this.call = voice.createCall({ me, send: ch.send, onPeers: callPeers => this.call === call && this.setState({ callPeers }) });
+    const call = this.call = voice.createCall({ me, send: ch.send, onPeers: callPeers => {
+      if (this.call !== call) return;
+      if (callPeers.length) this.ringTone(false); // someone picked up
+      this.setState({ callPeers });
+    } });
     this.setState({ callBand: id, callPeers: [], callMuted: false, ringing: null });
     try { await call.join(); }
-    catch (e) { this.call = null; return this.setState({ callBand: null, dbErr: "Microphone blocked: allow it in your browser settings to call" }); }
-    if (ringOthers) { ch.send({ kind: "ring", from: me }); this.db.ringBand(id).catch(() => {}); }
+    catch (e) { this.call = null; this.ringTone(false); return this.setState({ callBand: null, dbErr: "Microphone blocked: allow it in your browser settings to call" }); }
+    if (ringOthers) {
+      ch.send({ kind: "ring", from: me }); this.db.ringBand(id).catch(() => {});
+      // same 45s the others' ring lasts
+      this.ringT = setTimeout(() => { if (this.call === call && !this.state.callPeers.length) this.ringTone(false); }, 45000);
+    }
   }
   endCall() {
     if (!this.call) return;
+    clearTimeout(this.ringT); this.ringTone(false);
     this.call.leave();
     this.call = null;
     this.setState({ callBand: null, callPeers: [], callMuted: false });
