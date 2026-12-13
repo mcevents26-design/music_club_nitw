@@ -13,7 +13,7 @@ module.exports = [
     },
   },
   { files: ["api/**/*.js", "test/**/*.js", "gen-beat.js", "eslint.config.js"], languageOptions: { sourceType: "commonjs", globals: globals.node } },
-  { files: ["db.js", "rainGlass.js"], languageOptions: { sourceType: "module", globals: globals.browser } },
+  { files: ["db.js", "voice.js", "rainGlass.js"], languageOptions: { sourceType: "module", globals: globals.browser } },
   { files: ["supabase-config.js", "oblivion/**/*.js"], languageOptions: { sourceType: "script", globals: globals.browser } },
   { files: ["sw.js"], languageOptions: { sourceType: "script", globals: globals.serviceworker } },
 ];

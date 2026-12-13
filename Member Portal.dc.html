@@ -222,6 +222,27 @@
 <sc-if value="{{ signedIn }}" hint-placeholder-val="{{ true }}">
 <main style="flex:1;display:flex;flex-direction:column;gap:0">
 
+  <sc-if value="{{ ringing }}" hint-placeholder-val="{{ false }}">
+    <div role="alertdialog" aria-label="incoming band call" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;width:min(92vw,420px);padding:14px 16px;border-radius:14px;background:#1f2b23;border:1px solid #2e9e5b;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;align-items:center;gap:12px">
+      <div style="flex:1;display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:14.5px;font-weight:600">📞 {{ ringFrom }} is calling</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.55)">{{ ringSong }} · voice call</span>
+      </div>
+      <button onClick="{{ declineRing }}" style="padding:9px 14px;border-radius:999px;border:1px solid rgba(243,241,236,.25);background:transparent;color:#f3f1ec;font-size:13px;cursor:pointer">Decline</button>
+      <button onClick="{{ joinRing }}" style="padding:9px 16px;border-radius:999px;border:none;background:#2e9e5b;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Join</button>
+    </div>
+  </sc-if>
+  <sc-if value="{{ inCall }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;width:min(92vw,420px);padding:12px 14px;border-radius:14px;background:#1f2b23;border:1px solid #2e9e5b;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;align-items:center;gap:10px">
+      <div style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0">
+        <span style="font-size:14px;font-weight:600">On call · {{ callSong }}</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.55);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ callWho }}</span>
+      </div>
+      <button onClick="{{ toggleMute }}" style="padding:9px 14px;border-radius:999px;border:1px solid rgba(243,241,236,.25);background:transparent;color:#f3f1ec;font-size:13px;cursor:pointer">{{ callMuteLabel }}</button>
+      <button onClick="{{ hangUp }}" style="padding:9px 16px;border-radius:999px;border:none;background:#e0241b;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Hang up</button>
+    </div>
+  </sc-if>
+
   <div class="mc-ptabs-wrap" style="position:relative;border-bottom:1px solid rgba(243,241,236,.1);background:#1a1a1a">
     <div class="mc-ptabs" style="display:flex;gap:4px;padding:0 28px">
       <button onClick="{{ goMine }}" class="tab {{ mineTabClass }}">My slots</button>
@@ -487,7 +508,12 @@
     <sc-if value="{{ chatOpen }}" hint-placeholder-val="{{ false }}">
       <div style="border:1px solid rgba(243,241,236,.12);background:#1a1a1a;display:flex;flex-direction:column">
         <div style="padding:14px 16px;border-bottom:1px solid rgba(243,241,236,.1);display:flex;flex-direction:column;gap:4px">
-          <span style="font-family:'Archivo Black',sans-serif;font-size:17px">{{ chatTitle }}</span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <span style="font-family:'Archivo Black',sans-serif;font-size:17px">{{ chatTitle }}</span>
+            <sc-if value="{{ chatCall }}" hint-placeholder-val="{{ true }}">
+              <button onClick="{{ chatCall }}" aria-label="voice call the band" style="padding:7px 16px;border-radius:999px;border:none;background:#2e9e5b;color:#fff;font-size:13px;font-weight:600;cursor:pointer" style-hover="background:#227a46">📞 Call</button>
+            </sc-if>
+          </div>
           <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.45)">{{ chatWho }}</span>
         </div>
         <div style="height:min(55vh,460px);overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column-reverse;gap:10px">
@@ -1124,13 +1150,15 @@ class Component extends DCLogic {
       this.setState({ server: this.db.serverMode });
       if (!this.db.serverMode) return;
       this.off = this.db.onAuthChange(() => this.pull());
+      // closing the tab hangs up, so the band isn't left talking to a silent line
+      window.addEventListener("pagehide", () => this.endCall());
       this.unsub = await this.db.subscribe(p => p && p.table === "band_messages" ? this.pullChat() : this.pull());
       await this.pull();
     } catch (e) {
       this.setState({ dbErr: String(e.message || e) });
     }
   }
-  componentWillUnmount() { if (this.off) this.off(); if (this.unsub) this.unsub(); }
+  componentWillUnmount() { if (this.off) this.off(); if (this.unsub) this.unsub(); this.endCall(); Object.values(this.chans || {}).forEach(c => c.then(ch => ch.leave())); }
 
   // pull everything the signed-in member is allowed to see
   async pull() {
@@ -1150,7 +1178,7 @@ class Component extends DCLogic {
       const name = (d.members.find(r => (r[7] || "").toLowerCase() === account.email.toLowerCase()) || [])[0] || account.name;
       this.setState({
         account, user: name, bookings: d.bookings, profiles: d.profiles, moms: d.minutes, songs: d.songs || [], dbEvents, bands, dbErr: ""
-      }, () => { this.loadProfile(name); this.pullChat(); });
+      }, () => { this.loadProfile(name); this.pullChat(); this.syncCallChannels(); });
       if (this.recapFor !== name) { this.recapFor = name; this.db.loadRecap().then(recap => this.setState({ recap, recapIdx: undefined })).catch(() => {}); }
       this.db.pushStatus().then(pushState => this.setState({ pushState })).catch(() => {});
     } catch (e) {
@@ -1168,6 +1196,45 @@ class Component extends DCLogic {
       if (this.state.chatBand === id) this.setState({ chatMsgs });
     } catch (e) { this.setState({ dbErr: String(e.message || e) }); }
   }
+  /* ---- band voice calls (voice.js does the audio) ---- */
+  // one private channel per band you're in, so a call can ring you while the portal is open
+  syncCallChannels() {
+    this.chans = this.chans || {};
+    const ids = new Set((this.state.bands || []).map(b => b.id));
+    for (const id of Object.keys(this.chans)) if (!ids.has(+id)) { this.chans[id].then(ch => ch.leave()); delete this.chans[id]; }
+    for (const id of ids) if (!this.chans[id]) this.chans[id] = this.db.bandChannel(id, m => this.onCallMsg(id, m));
+    // opened from a "… is calling" phone notification
+    const want = +new URLSearchParams(location.search).get("call");
+    if (want && ids.has(want)) { history.replaceState(null, "", location.pathname); this.openChat(want); this.ring(want, "Your band"); }
+  }
+  onCallMsg(id, m) {
+    if (this.call && this.state.callBand === id) this.call.handle(m).catch(() => {});
+    else if (m && m.kind === "ring" && m.from !== this.state.user) this.ring(id, m.from);
+  }
+  ring(band, from) {
+    if (this.call) return;
+    clearTimeout(this.ringT);
+    this.setState({ ringing: { band, from } });
+    this.ringT = setTimeout(() => this.setState({ ringing: null }), 45000);
+  }
+  async startCall(id, ringOthers) {
+    this.endCall();
+    if (!this.chans || !this.chans[id]) return;
+    const me = this.state.user;
+    const [ch, voice] = await Promise.all([this.chans[id], import("./voice.js")]);
+    const call = this.call = voice.createCall({ me, send: ch.send, onPeers: callPeers => this.call === call && this.setState({ callPeers }) });
+    this.setState({ callBand: id, callPeers: [], callMuted: false, ringing: null });
+    try { await call.join(); }
+    catch (e) { this.call = null; return this.setState({ callBand: null, dbErr: "Microphone blocked: allow it in your browser settings to call" }); }
+    if (ringOthers) { ch.send({ kind: "ring", from: me }); this.db.ringBand(id).catch(() => {}); }
+  }
+  endCall() {
+    if (!this.call) return;
+    this.call.leave();
+    this.call = null;
+    this.setState({ callBand: null, callPeers: [], callMuted: false });
+  }
+
   openChat(id) { this.setState({ tab: "chat", chatBand: id, chatMsgs: [], chatText: "" }, () => this.pullChat()); }
 
   persist(next) {
@@ -1584,6 +1651,18 @@ class Component extends DCLogic {
             align: m.author === me ? "flex-end" : "flex-start", bg: m.author === me ? "rgba(209,104,46,.18)" : "#222"
           })),
           chatText: st.chatText || "",
+          chatCall: open && !st.callBand ? () => this.startCall(open.id, true) : null,
+          inCall: !!st.callBand,
+          callSong: (bands.find(b => b.id === st.callBand) || {}).song || "",
+          callWho: (st.callPeers || []).length ? "with " + st.callPeers.join(", ") : "ringing the band…",
+          callMuteLabel: st.callMuted ? "Unmute" : "Mute",
+          toggleMute: () => { if (this.call) this.call.mute(!st.callMuted); this.setState({ callMuted: !st.callMuted }); },
+          hangUp: () => this.endCall(),
+          ringing: !!st.ringing && !st.callBand,
+          ringFrom: st.ringing ? st.ringing.from : "",
+          ringSong: st.ringing ? (bands.find(b => b.id === st.ringing.band) || {}).song || "" : "",
+          joinRing: () => st.ringing && this.startCall(st.ringing.band, false),
+          declineRing: () => { clearTimeout(this.ringT); this.setState({ ringing: null }); },
           onChatText: e => this.setState({ chatText: e.target.value.slice(0, 2000) }),
           sendChat: send,
           // Enter sends, Shift+Enter is a new line
