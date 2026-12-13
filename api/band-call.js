@@ -1,10 +1,23 @@
-// Rings a band: phone notification "X is calling" to everyone else in the band chat.
-// The call itself is peer-to-peer audio in the browser (WebRTC); this only rings.
+// Band chat phone notifications:
+//   { band }           rings the band: "X is calling" to everyone else (the call itself is WebRTC in the browser)
+//   { band, message }  "X tagged you": read from the saved message, so only names really @-tagged in it get one
 //
 // Env vars: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, VAPID_* (see _push.js)
 
 const { createClient } = require("@supabase/supabase-js");
 const { pushTo } = require("./_push");
+
+// band members @-tagged in the text. Each @ takes the longest name that follows it,
+// so "@Abhinav S N" tags Abhinav S N, not also an "Abhinav". Same rule as mentionParts() in the portal.
+function taggedIn(body, members) {
+  const text = String(body), byLen = [...(members || [])].sort((a, b) => b.length - a.length), out = new Set();
+  for (let i = text.indexOf("@"); i >= 0; i = text.indexOf("@", i + 1)) {
+    // an @ inside a word (an email address) isn't a tag
+    const n = i > 0 && /\w/.test(text[i - 1]) ? null : byLen.find(m => text.startsWith(m, i + 1));
+    if (n) out.add(n);
+  }
+  return [...out];
+}
 
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN || "");
@@ -28,12 +41,30 @@ module.exports = async (req, res) => {
   const { data: band } = await sb.from("bands").select("id,song_id,members").eq("id", bandId).maybeSingle();
   if (!band || !(band.members || []).includes(me.name)) return res.status(403).json({ error: "Not your band" });
   const { data: song } = await sb.from("songs").select("name").eq("id", band.song_id).maybeSingle();
+  const songName = song ? song.name : "your band";
+
+  if ((req.body || {}).message) {
+    const { data: msg } = await sb.from("band_messages").select("id,band_id,author,body,created_at").eq("id", Number(req.body.message)).maybeSingle();
+    // your own fresh message in this band only: no replaying old ones to spam people
+    if (!msg || msg.band_id !== band.id || msg.author !== me.name || Date.now() - new Date(msg.created_at).getTime() > 5 * 60000)
+      return res.status(403).json({ error: "Not your message" });
+    const tagged = taggedIn(msg.body, band.members).filter(n => n !== me.name);
+    const sent = await pushTo(sb, tagged, {
+      title: me.name + " tagged you · " + songName,
+      body: msg.body.length > 120 ? msg.body.slice(0, 117) + "…" : msg.body,
+      url: "/portal?chat=" + band.id,
+      tag: "band-tag-" + msg.id
+    });
+    return res.status(200).json({ tagged, sent });
+  }
 
   const rung = await pushTo(sb, band.members.filter(n => n !== me.name), {
     title: me.name + " is calling",
-    body: (song ? song.name : "Your band") + " · tap to join the voice call",
+    body: songName + " · tap to join the voice call",
     url: "/portal?call=" + band.id,
     tag: "band-call-" + band.id
   });
   return res.status(200).json({ rung });
 };
+
+Object.assign(module.exports, { taggedIn });

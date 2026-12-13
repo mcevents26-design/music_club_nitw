@@ -142,3 +142,34 @@ describe("band-call (ring the band)", () => {
     assert.equal(r.statusCode, 200);
   });
 });
+
+describe("band chat tags", () => {
+  const { taggedIn } = bandCall;
+  const now = () => new Date().toISOString();
+  const tag = (token, message = 7) => call(bandCall, { body: { band: 1, message }, headers: { authorization: "Bearer " + token } });
+
+  test("each @ takes the longest name; names that aren't in the band don't count", () => {
+    const band = ["Abhinav", "Abhinav S N", "Bob"];
+    assert.deepEqual(taggedIn("hey @Abhinav S N and @Bob, also @Mallory", band).sort(), ["Abhinav S N", "Bob"]);
+    assert.deepEqual(taggedIn("@Abhinav are you in?", band), ["Abhinav"]);
+    assert.deepEqual(taggedIn("mail me at a@Bob.com", band), [], "an email address isn't a tag");
+  });
+
+  test("you can only send tag alerts for your own, fresh message in that band", async () => {
+    tables.bands = [{ id: 1, song_id: 5, members: ["Alice", "Bob"] }];
+    tables.band_messages = [{ id: 7, band_id: 1, author: "Bob", body: "@Alice hi", created_at: now() }];
+    assert.equal((await tag("good")).statusCode, 403, "someone else's message");
+    tables.band_messages = [{ id: 7, band_id: 1, author: "Alice", body: "@Bob hi", created_at: new Date(Date.now() - 3600e3).toISOString() }];
+    assert.equal((await tag("good")).statusCode, 403, "old message replayed");
+    tables.band_messages = [{ id: 7, band_id: 2, author: "Alice", body: "@Bob hi", created_at: now() }];
+    assert.equal((await tag("good")).statusCode, 403, "message from another band");
+  });
+
+  test("tags the people named in the saved message, never yourself", async () => {
+    tables.bands = [{ id: 1, song_id: 5, members: ["Alice", "Bob"] }];
+    tables.band_messages = [{ id: 7, band_id: 1, author: "Alice", body: "@Bob @Alice capo on 3?", created_at: now() }];
+    const r = await tag("good");
+    assert.equal(r.statusCode, 200);
+    assert.deepEqual(r.body.tagged, ["Bob"]);
+  });
+});
