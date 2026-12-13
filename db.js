@@ -482,7 +482,7 @@ export async function loadMessages(bandId) {
   return Promise.all(data.map(async m => {
     if (!m.body.startsWith(ENC)) return m; // sent before encryption was switched on
     try { return { ...m, body: await decryptText(raw, m.body) }; }
-    catch (e) { return { ...m, body: "🔒 Can't read this on this device yet: it unlocks once a bandmate opens the portal." }; }
+    catch (e) { return { ...m, body: "This message cannot be read on this device yet. It will become available once a band member opens the portal." }; }
   }));
 }
 
@@ -490,7 +490,7 @@ export async function loadMessages(bandId) {
 // (it still checks they're in the band)
 export async function sendMessage(bandId, author, text, tagged) {
   const c = await client();
-  if (e2eOn && !bandKeys[bandId]) throw new Error("This chat is locked on this device until a bandmate opens the portal");
+  if (e2eOn && !bandKeys[bandId]) throw new Error("This chat is locked on this device until a band member opens the portal.");
   const body = bandKeys[bandId] ? await encryptText(bandKeys[bandId], text) : text;
   const { data, error } = await c.from("band_messages").insert({ band_id: bandId, author, body }).select("id").single();
   if (error) throw error;

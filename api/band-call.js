@@ -83,7 +83,7 @@ module.exports = async (req, res) => {
     const tagged = [...new Set(named)].filter(n => n !== me.name && band.members.includes(n));
     const sent = await pushTo(sb, tagged, {
       title: me.name + " tagged you · " + songName,
-      body: sealed ? "🔒 Open the chat to read it" : msg.body.length > 120 ? msg.body.slice(0, 117) + "…" : msg.body,
+      body: sealed ? "Open the chat to read the message." : msg.body.length > 120 ? msg.body.slice(0, 117) + "…" : msg.body,
       url: "/portal?chat=" + band.id,
       tag: "band-tag-" + msg.id
     });
