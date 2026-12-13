@@ -1,4 +1,5 @@
 // Band chat phone notifications:
+//   { band, to }       rings just that one bandmate (same rules otherwise)
 //   { band }           rings the band: "X is calling" to everyone else, repeated every 5s for ~30s until someone joins
 //                      or the caller hangs up (the call itself is WebRTC in the browser)
 //   { band, missed }   "Missed call from X", sent by the caller's page when nobody picked up
@@ -22,19 +23,22 @@ function taggedIn(body, members) {
   return [...out];
 }
 
-// a call is picked up when someone else joins it, and over when the caller hangs up (message kinds from voice.js)
-const callSettled = (m, caller) => !!m && ((m.kind === "join" && m.from !== caller) || (m.kind === "leave" && m.from === caller));
+// a call is picked up when someone else joins it, and over when the caller hangs up (message kinds from voice.js).
+// room: "" for a band call, pairRoom() in voice.js for a one-to-one call, so another call on the band doesn't count
+const callSettled = (m, caller, room = "") => !!m && (m.room || "") === room &&
+  ((m.kind === "join" && m.from !== caller) || (m.kind === "leave" && m.from === caller));
+const pairRoom = (a, b) => "p:" + [a, b].sort().join("|"); // same as voice.js
 
 // listen on the band's call channel (service role) so the repeats stop once the call is settled.
 // If we can't listen, report settled: better one notification than ringing on after it's answered.
-function watchCall(sb, bandId, caller) {
+function watchCall(sb, bandId, caller, room) {
   return new Promise(done => {
     let settled = false;
     const resolve = w => { settled = true; done(w); };
     const w = { done: false, close: () => {} };
     try {
       const ch = sb.channel("band-call:" + bandId, { config: { private: true } })
-        .on("broadcast", { event: "sig" }, ({ payload }) => { if (callSettled(payload, caller)) w.done = true; })
+        .on("broadcast", { event: "sig" }, ({ payload }) => { if (callSettled(payload, caller, room)) w.done = true; })
         .subscribe(status => {
           if (status === "SUBSCRIBED") resolve(w);
           else if (status !== "CLOSED") { w.done = true; resolve(w); }
@@ -92,7 +96,11 @@ module.exports = async (req, res) => {
     return res.status(200).json({ tagged, sent });
   }
 
-  const others = band.members.filter(n => n !== me.name);
+  // a one-to-one call rings only that bandmate
+  const to = (req.body || {}).to;
+  if (to != null && (to === me.name || !band.members.includes(to))) return res.status(400).json({ error: "Not in your band" });
+  const others = to != null ? [to] : band.members.filter(n => n !== me.name);
+  const room = to != null ? pairRoom(me.name, to) : "";
   if ((req.body || {}).missed) {
     // same tag as the ringing one, so it replaces "… is calling" on the phone
     const sent = await pushTo(sb, others, {
@@ -102,9 +110,9 @@ module.exports = async (req, res) => {
     return res.status(200).json({ sent });
   }
   const ringing = {
-    title: me.name + " is calling",
+    title: me.name + (to != null ? " is calling you" : " is calling"),
     body: songName + " · tap to join the voice call",
-    url: "/portal?call=" + band.id,
+    url: "/portal?call=" + band.id + (to != null ? "&from=" + encodeURIComponent(me.name) : ""),
     tag: "band-call-" + band.id,
     ttl: 60, urgency: "high" // a call is over in a minute: deliver now or not at all
   };
@@ -113,7 +121,7 @@ module.exports = async (req, res) => {
   // ponytail: the function stays open ~30s per call; fine at club size
   let repeats = 0;
   if (rung) {
-    const w = await watchCall(sb, band.id, me.name);
+    const w = await watchCall(sb, band.id, me.name, room);
     for (let i = 0; i < REPEATS && !w.done; i++) {
       await new Promise(r => setTimeout(r, GAP_MS));
       if (!w.done) { await pushTo(sb, others, ringing); repeats++; }
@@ -123,4 +131,4 @@ module.exports = async (req, res) => {
   return res.status(200).json({ rung, repeats });
 };
 
-Object.assign(module.exports, { taggedIn, callSettled });
+Object.assign(module.exports, { taggedIn, callSettled, pairRoom });

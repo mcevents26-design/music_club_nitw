@@ -6,8 +6,11 @@
 // can't connect peer-to-peer; add a TURN server to ICE if members report calls that never connect.
 const ICE = [{ urls: "stun:stun.l.google.com:19302" }];
 
-// send(msg) broadcasts to the band; onPeers(names) reports who you can hear
-export function createCall({ me, send, onPeers }) {
+// send(msg) broadcasts to the band; onPeers(names) reports who you can hear.
+// room keeps calls on the same band channel apart: "" = the whole band, pairRoom(a, b) = just those two
+export const pairRoom = (a, b) => "p:" + [a, b].sort().join("|");
+export function createCall({ me, room = "", send: post, onPeers }) {
+  const send = m => post({ ...m, room });
   const peers = new Map(); // name -> { pc, audio, queue }
   let stream = null;
   const update = () => onPeers([...peers.keys()]);
@@ -45,7 +48,7 @@ export function createCall({ me, send, onPeers }) {
       send({ kind: "join", from: me });
     },
     async handle(m) {
-      if (!stream || !m || m.from === me || (m.to && m.to !== me)) return;
+      if (!stream || !m || m.from === me || (m.to && m.to !== me) || (m.room || "") !== room) return;
       if (m.kind === "join") {
         if (peers.has(m.from)) return;
         // exactly one side of each pair makes the offer: the alphabetically smaller name.

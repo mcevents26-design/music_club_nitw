@@ -244,7 +244,7 @@
     <div role="alertdialog" aria-label="incoming band call" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;width:min(92vw,420px);padding:14px 16px;border-radius:14px;background:#1f2b23;border:1px solid #2e9e5b;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;align-items:center;gap:12px">
       <div style="flex:1;display:flex;flex-direction:column;gap:3px">
         <span style="font-size:14.5px;font-weight:600">{{ ringFrom }} is calling</span>
-        <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.55)">{{ ringSong }} · voice call</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.55)">{{ ringSong }} · {{ ringKind }}</span>
       </div>
       <button onClick="{{ declineRing }}" style="padding:9px 14px;border-radius:999px;border:1px solid rgba(243,241,236,.25);background:transparent;color:#f3f1ec;font-size:13px;cursor:pointer">Decline</button>
       <button onClick="{{ joinRing }}" style="padding:9px 16px;border-radius:999px;border:none;background:#2e9e5b;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Join</button>
@@ -528,11 +528,19 @@
         <div style="padding:14px 16px;border-bottom:1px solid rgba(243,241,236,.1);display:flex;flex-direction:column;gap:4px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
             <span style="font-family:'Archivo Black',sans-serif;font-size:17px">{{ chatTitle }}</span>
+            <div style="display:flex;gap:8px;align-items:center">
+            <button onClick="{{ chatDelete }}" aria-label="delete this band chat for everyone" style="padding:7px 14px;border-radius:999px;border:1px solid {{ chatDeleteColor }};background:transparent;color:{{ chatDeleteColor }};font-size:12.5px;cursor:pointer">{{ chatDeleteLabel }}</button>
             <sc-if value="{{ chatCall }}" hint-placeholder-val="{{ true }}">
               <button onClick="{{ chatCall }}" aria-label="voice call the band" style="padding:7px 16px;border-radius:999px;border:none;background:#2e9e5b;color:#fff;font-size:13px;font-weight:600;cursor:pointer" style-hover="background:#227a46">Call</button>
             </sc-if>
+            </div>
           </div>
           <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.45)">{{ chatWho }}</span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <sc-for list="{{ chatCallOne }}" as="c" hint-placeholder-count="0">
+              <button onClick="{{ c.call }}" aria-label="voice call {{ c.name }} only" style="padding:4px 11px;border-radius:999px;border:1px solid #2e9e5b;background:transparent;color:#7fd3a0;font-size:11.5px;cursor:pointer" style-hover="background:rgba(46,158,91,.15)">Call {{ c.name }}</button>
+            </sc-for>
+          </div>
         </div>
         <div style="height:min(55vh,460px);overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column-reverse;gap:10px">
           <sc-if value="{{ chatLoading }}" hint-placeholder-val="{{ false }}">
@@ -540,7 +548,7 @@
           </sc-if>
           <sc-for list="{{ chatMsgs }}" as="m" hint-placeholder-count="3">
             <div style="align-self:{{ m.align }};max-width:80%;padding:9px 12px;border-radius:10px;background:{{ m.bg }};display:flex;flex-direction:column;gap:4px">
-              <span style="font-family:'JetBrains Mono',monospace;font-size:9.5px;color:rgba(243,241,236,.45)">{{ m.author }} · {{ m.when }}</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:9.5px;color:rgba(243,241,236,.45);display:flex;gap:8px;align-items:center">{{ m.author }} · {{ m.when }}<sc-if value="{{ m.del }}" hint-placeholder-val="{{ false }}"><button onClick="{{ m.del }}" aria-label="delete this message" style="margin-left:auto;padding:0;border:none;background:transparent;color:{{ m.delColor }};font-family:inherit;font-size:9.5px;cursor:pointer;text-decoration:underline">{{ m.delLabel }}</button></sc-if></span>
               <span style="font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere"><sc-for list="{{ m.parts }}" as="pt" hint-placeholder-count="1"><span style="{{ pt.style }}">{{ pt.text }}</span></sc-for></span>
             </div>
           </sc-for>
@@ -1281,21 +1289,24 @@ class Component extends DCLogic {
     for (const id of ids) if (!this.chans[id]) this.chans[id] = this.db.bandChannel(id, m => this.onCallMsg(id, m));
     // opened from a "… is calling" phone notification
     const want = +new URLSearchParams(location.search).get("call");
-    if (want && ids.has(want)) { history.replaceState(null, "", location.pathname); this.openChat(want); this.ring(want, "Your band"); }
+    // &from= means a one-to-one call from that bandmate
+    const from = new URLSearchParams(location.search).get("from");
+    if (want && ids.has(want)) { history.replaceState(null, "", location.pathname); this.openChat(want); this.ring(want, from || "Your band", !!from); }
     // opened from a "… tagged you" phone notification
     const chat = +new URLSearchParams(location.search).get("chat");
     if (chat && ids.has(chat)) { history.replaceState(null, "", location.pathname); this.openChat(chat); }
   }
   onCallMsg(id, m) {
     if (this.call && this.state.callBand === id) this.call.handle(m).catch(() => {});
-    else if (m && m.kind === "ring" && m.from !== this.state.user) this.ring(id, m.from);
+    // a one-to-one ring (m.to) only rings that person
+    else if (m && m.kind === "ring" && m.from !== this.state.user && (!m.to || m.to === this.state.user)) this.ring(id, m.from, !!m.to);
     // the caller gave up: stop ringing here too
     else if (m && m.kind === "leave" && this.state.ringing && this.state.ringing.band === id && m.from === this.state.ringing.from) this.stopRing();
   }
-  ring(band, from) {
+  ring(band, from, solo) {
     if (this.call) return;
     clearTimeout(this.ringT);
-    this.setState({ ringing: { band, from } });
+    this.setState({ ringing: { band, from, solo } });
     this.ringTone(true);
     if (navigator.vibrate) navigator.vibrate([500, 300, 500, 300, 500]);
     this.ringT = setTimeout(() => this.stopRing(), 45000);
@@ -1318,24 +1329,25 @@ class Component extends DCLogic {
       beep(); this.toneT = setInterval(beep, back ? 3000 : 2000);
     } catch (e) {}
   }
-  async startCall(id, ringOthers) {
+  // to = one bandmate: a one-to-one call with them (caller rings them, callee passes the caller)
+  async startCall(id, ringOthers, to) {
     this.endCall();
     if (!this.chans || !this.chans[id]) return;
     // start the ringback right on the tap: phones refuse sound that starts after an await
     this.ringTone(!!ringOthers, true);
     const me = this.state.user;
     const [ch, voice] = await Promise.all([this.chans[id], import("./voice.js")]);
-    const call = this.call = voice.createCall({ me, send: ch.send, onPeers: callPeers => {
+    const call = this.call = voice.createCall({ me, room: to ? voice.pairRoom(me, to) : "", send: ch.send, onPeers: callPeers => {
       if (this.call !== call) return;
       if (callPeers.length) { this.ringTone(false); this.unanswered = null; } // someone picked up
       this.setState({ callPeers });
     } });
-    this.setState({ callBand: id, callPeers: [], callMuted: false, ringing: null });
+    this.setState({ callBand: id, callTo: to || null, callPeers: [], callMuted: false, ringing: null });
     try { await call.join(); }
     catch (e) { this.call = null; this.ringTone(false); return this.setState({ callBand: null, dbErr: "Microphone blocked: allow it in your browser settings to call" }); }
     if (ringOthers) {
-      ch.send({ kind: "ring", from: me }); this.db.ringBand(id).catch(() => {});
-      this.unanswered = id;
+      ch.send({ kind: "ring", from: me, ...(to ? { to } : {}) }); this.db.ringBand(id, false, to).catch(() => {});
+      this.unanswered = { id, to };
       // nobody picked up in the 45s the others' phones ring: end it as a missed call, like WhatsApp
       this.ringT = setTimeout(() => { if (this.call === call && !this.state.callPeers.length) this.endCall(); }, 45000);
     }
@@ -1346,13 +1358,13 @@ class Component extends DCLogic {
     this.call.leave(); // first, so the server stops re-ringing before the missed-call notification goes out
     // hung up (or timed out) before anyone joined: "missed call" in the chat + on the band's phones
     if (this.unanswered) {
-      const id = this.unanswered;
-      this.db.sendMessage(id, this.state.user, "Missed voice call").then(() => this.pullChat()).catch(() => {});
-      this.db.ringBand(id, true).catch(() => {});
+      const { id, to } = this.unanswered;
+      this.db.sendMessage(id, this.state.user, to ? "Missed voice call to " + to : "Missed voice call").then(() => this.pullChat()).catch(() => {});
+      this.db.ringBand(id, true, to).catch(() => {});
     }
     this.unanswered = null;
     this.call = null;
-    this.setState({ callBand: null, callPeers: [], callMuted: false });
+    this.setState({ callBand: null, callTo: null, callPeers: [], callMuted: false });
   }
 
   // shows the last messages we have at once, then refreshes them
@@ -1776,7 +1788,26 @@ class Component extends DCLogic {
           this.db.sendMessage(open.id, me, body, tagged).then(() => this.pullChat())
             .catch(e => this.setState({ chatText: body, dbErr: String(e.message || e) }));
         };
+        // a delete takes two taps: the first arms it, the second (within 4s) does it
+        const armed = key => {
+          if (st.delArm === key) { clearTimeout(this.delT); this.setState({ delArm: null }); return true; }
+          clearTimeout(this.delT); this.delT = setTimeout(() => this.setState({ delArm: null }), 4000);
+          this.setState({ delArm: key }); return false;
+        };
+        const delMsg = id => {
+          if (!open || !armed("m" + id)) return;
+          this.db.deleteMessage(open.id, id).then(() => this.pullChat()).catch(e => this.setState({ dbErr: String(e.message || e) }));
+        };
         return {
+          chatDelete: () => {
+            if (!open || !armed("chat")) return;
+            if (st.callBand === open.id) this.endCall();
+            delete this.chatCache[open.id];
+            this.db.deleteBand(open.id).then(() => { this.setState({ chatBand: null, chatMsgs: [] }); return this.pull(); })
+              .catch(e => this.setState({ dbErr: String(e.message || e) }));
+          },
+          chatDeleteLabel: st.delArm === "chat" ? "Tap again to delete for everyone" : "Delete chat",
+          chatDeleteColor: st.delArm === "chat" ? "#e0241b" : "rgba(243,241,236,.3)",
           bandList: bands.map(b => ({
             label: b.song + " · " + b.members.length, cls: b.id === st.chatBand ? "chip-on" : "chip-off",
             open: () => this.openChat(b.id)
@@ -1791,13 +1822,20 @@ class Component extends DCLogic {
               text: pt.text,
               style: !pt.name ? "" : pt.name === me ? "color:#1a1a1a;background:#e8ac86;border-radius:4px;padding:0 3px;font-weight:600" : "color:#7cb8db;font-weight:600"
             })),
+            // your own messages: tap Delete, then Confirm (no browser pop-up)
+            del: m.author === me ? () => delMsg(m.id) : null,
+            delLabel: st.delArm === "m" + m.id ? "confirm delete" : "delete",
+            delColor: st.delArm === "m" + m.id ? "#e0241b" : "rgba(243,241,236,.45)",
             align: m.author === me ? "flex-end" : "flex-start", bg: m.author === me ? "rgba(209,104,46,.18)" : "#222"
           })),
           chatText: st.chatText || "",
           chatCall: open && !st.callBand ? () => this.startCall(open.id, true) : null,
+          // call one bandmate only; with two in the band, Call already is one-to-one
+          chatCallOne: open && !st.callBand && open.members.length > 2
+            ? open.members.filter(n => n !== me).map(n => ({ name: n, call: () => this.startCall(open.id, true, n) })) : [],
           inCall: !!st.callBand,
           callSong: (bands.find(b => b.id === st.callBand) || {}).song || "",
-          callWho: (st.callPeers || []).length ? "with " + st.callPeers.join(", ") : "ringing the band…",
+          callWho: (st.callPeers || []).length ? "with " + st.callPeers.join(", ") : st.callTo ? "ringing " + st.callTo + "…" : "ringing the band…",
           callMuteLabel: st.callMuted ? "Unmute" : "Mute",
           toggleMute: () => { if (this.call) this.call.mute(!st.callMuted); this.setState({ callMuted: !st.callMuted }); },
           hangUp: () => this.endCall(),
@@ -1805,8 +1843,9 @@ class Component extends DCLogic {
           // room under the page so the call bar never covers the message box or Send
           callPad: st.callBand || st.ringing ? "100px" : "0",
           ringFrom: st.ringing ? st.ringing.from : "",
+          ringKind: st.ringing && st.ringing.solo ? "calling you only" : "voice call",
           ringSong: st.ringing ? (bands.find(b => b.id === st.ringing.band) || {}).song || "" : "",
-          joinRing: () => st.ringing && this.startCall(st.ringing.band, false),
+          joinRing: () => st.ringing && this.startCall(st.ringing.band, false, st.ringing.solo ? st.ringing.from : null),
           declineRing: () => this.stopRing(),
           onChatText: e => this.setState({ chatText: e.target.value.slice(0, 2000) }),
           sendChat: send,
