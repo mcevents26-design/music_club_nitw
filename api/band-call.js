@@ -76,10 +76,14 @@ module.exports = async (req, res) => {
     // your own fresh message in this band only: no replaying old ones to spam people
     if (!msg || msg.band_id !== band.id || msg.author !== me.name || Date.now() - new Date(msg.created_at).getTime() > 5 * 60000)
       return res.status(403).json({ error: "Not your message" });
-    const tagged = taggedIn(msg.body, band.members).filter(n => n !== me.name);
+    // an encrypted message (e1:…) can't be read here: the sender's browser says who it tagged, and the
+    // notification doesn't quote it. They can only ping their own bandmates, same as tagging them would.
+    const sealed = msg.body.startsWith("e1:");
+    const named = sealed ? [].concat(req.body.tagged || []).map(String) : taggedIn(msg.body, band.members);
+    const tagged = [...new Set(named)].filter(n => n !== me.name && band.members.includes(n));
     const sent = await pushTo(sb, tagged, {
       title: me.name + " tagged you · " + songName,
-      body: msg.body.length > 120 ? msg.body.slice(0, 117) + "…" : msg.body,
+      body: sealed ? "🔒 Open the chat to read it" : msg.body.length > 120 ? msg.body.slice(0, 117) + "…" : msg.body,
       url: "/portal?chat=" + band.id,
       tag: "band-tag-" + msg.id
     });
