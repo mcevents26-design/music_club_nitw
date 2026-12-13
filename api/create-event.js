@@ -30,14 +30,18 @@ function addOneHour(date, time) {
   return parsed.toISOString().slice(0, 16) + ":00";
 }
 
+// the creator plus the picked emails, kept only if they're on the club roster, no repeats
+function guestList(creator, picked, roster) {
+  const club = new Set((roster || []).map(r => String(r.email || "").toLowerCase()).filter(Boolean));
+  return [...new Set([creator, ...(Array.isArray(picked) ? picked : [])].map(e => String(e).toLowerCase().trim()))]
+    .filter(e => club.has(e));
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN || "");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") return res.status(200).end();
-  // the portal makes Meets on the creator's own Google account (so they host it) and needs the
-  // OAuth client id for that; a client id is public by design, the secret never leaves the server
-  if (req.method === "GET") return res.status(200).json({ client_id: process.env.GOOGLE_CLIENT_ID || null });
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
 
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
@@ -61,6 +65,11 @@ module.exports = async (req, res) => {
   if (!title || !validDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
     return res.status(400).json({ error: "Title, date and time required" });
 
+  // Guest list: the creator plus the members picked. Guests join without being let in.
+  // Only real club emails, so the club calendar can't be used to send invites to strangers.
+  const { data: roster } = await sb.from("members").select("email");
+  const guests = guestList(email, body.guests, roster);
+
   try {
     const google = await loadGoogle();
     const auth2 = new google.auth.OAuth2(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
@@ -69,7 +78,10 @@ module.exports = async (req, res) => {
     const result = await cal.events.insert({
       calendarId: "primary",
       conferenceDataVersion: 1,
+      sendUpdates: "none", // the portal already emails everyone; Google would send a second invite
       requestBody: {
+        attendees: guests.map(e => ({ email: e })),
+        guestsCanInviteOthers: false,
         summary: title,
         description: String(body.description || ""),
         start: { dateTime: `${date}T${time}:00`, timeZone: "Asia/Kolkata" },
@@ -87,4 +99,4 @@ module.exports = async (req, res) => {
   }
 };
 
-Object.assign(module.exports, { validDate, addOneHour });
+Object.assign(module.exports, { validDate, addOneHour, guestList });

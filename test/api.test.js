@@ -147,17 +147,17 @@ describe("create-event", () => {
     }
   });
 
-  test("rejects other methods", async () => {
-    assert.equal((await call(createEvent, { method: "PUT" })).statusCode, 405);
+  test("rejects non-POST", async () => {
+    assert.equal((await call(createEvent, { method: "GET" })).statusCode, 405);
   });
 
-  test("GET hands out only the public client id, never the secret", async () => {
-    process.env.GOOGLE_CLIENT_ID = "public-id.apps.googleusercontent.com";
-    process.env.GOOGLE_CLIENT_SECRET = "very-secret";
-    const r = await call(createEvent, { method: "GET" });
-    delete process.env.GOOGLE_CLIENT_ID; delete process.env.GOOGLE_CLIENT_SECRET;
-    assert.equal(r.statusCode, 200);
-    assert.deepEqual(r.body, { client_id: "public-id.apps.googleusercontent.com" });
+  test("Meet guest list: creator + picked club members only, so they join without being let in", () => {
+    const roster = [{ email: "Alice@student.nitw.ac.in" }, { email: "bob@student.nitw.ac.in" }, { email: null }];
+    assert.deepEqual(
+      createEvent.guestList("alice@student.nitw.ac.in", ["BOB@student.nitw.ac.in ", "stranger@gmail.com", "bob@student.nitw.ac.in"], roster),
+      ["alice@student.nitw.ac.in", "bob@student.nitw.ac.in"]
+    );
+    assert.deepEqual(createEvent.guestList("alice@student.nitw.ac.in", "not-a-list", roster), ["alice@student.nitw.ac.in"]);
   });
 });
 

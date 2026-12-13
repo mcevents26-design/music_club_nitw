@@ -313,55 +313,20 @@ export async function sendSlotMessage(key, message) {
   return out.sent;
 }
 
-// Google Meet on the creator's OWN Google Calendar, so the creator hosts it (not a shared club login).
-// Everyone invited goes on the guest list, so they join without waiting to be let in.
-let googleClientId = null;
-
-// Load Google's sign-in script and the client id ahead of time: the Google popup must open straight
-// from the tap on "Generate", and browsers block popups that open after a wait.
-export async function prepareMeet() {
-  if (!serverMode || googleClientId) return;
-  const r = await fetch(new URL("./api/create-event", window.location.href));
-  googleClientId = (await r.json().catch(() => ({}))).client_id || null;
-  if (googleClientId && !document.querySelector("script[data-gsi]")) {
-    const sc = document.createElement("script");
-    sc.src = "https://accounts.google.com/gsi/client";
-    sc.async = true;
-    sc.dataset.gsi = "1";
-    document.head.appendChild(sc);
-  }
-}
-
-// returns the Meet link. hint = the member's email, so Google suggests that account
-export async function createMeet({ title, date, time, description, attendees, hint }) {
-  const oauth = window.google && window.google.accounts && window.google.accounts.oauth2;
-  if (!googleClientId || !oauth) throw new Error("Google isn't ready yet, try again in a second");
-  // no await before this: it has to run inside the tap
-  const token = await new Promise((ok, fail) => oauth.initTokenClient({
-    client_id: googleClientId,
-    scope: "https://www.googleapis.com/auth/calendar.events",
-    hint,
-    callback: r => r.error ? fail(new Error("Google said: " + r.error)) : ok(r.access_token),
-    error_callback: e => fail(new Error(e.type === "popup_closed" ? "Google sign-in was closed" : "Google sign-in failed"))
-  }).requestAccessToken());
-
-  const [y, mo, d] = date.split("-").map(Number), [h, mi] = time.split(":").map(Number);
-  const end = new Date(Date.UTC(y, mo - 1, d, h + 1, mi)).toISOString().slice(0, 16) + ":00"; // +1 hour, rolls over days
-  const res = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=none", {
+// asks the server to create a Google Meet on the club calendar; returns the link.
+// guests = member emails put on the Meet's guest list, so they join without being let in
+export async function createMeet({ title, date, time, description, guests }) {
+  if (!serverMode) throw new Error("Meet links need the server");
+  const c = await client();
+  const { data } = await c.auth.getSession();
+  const res = await fetch(new URL("./api/create-event", window.location.href), {
     method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      summary: title,
-      description: description || "",
-      start: { dateTime: `${date}T${time}:00`, timeZone: "Asia/Kolkata" },
-      end: { dateTime: end, timeZone: "Asia/Kolkata" },
-      attendees: [...new Set(attendees || [])].filter(Boolean).map(email => ({ email })),
-      conferenceData: { createRequest: { requestId: "mc-" + Date.now() + "-" + Math.random().toString(36).slice(2), conferenceSolutionKey: { type: "hangoutsMeet" } } }
-    })
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token || "") },
+    body: JSON.stringify({ title, date, time, description, guests })
   });
   const out = await res.json().catch(() => ({}));
-  if (!res.ok || !out.hangoutLink) throw new Error("Couldn't create the Meet: " + ((out.error && out.error.message) || "no link returned"));
-  return out.hangoutLink;
+  if (!res.ok) throw new Error(out.error || "Failed to create Meet link");
+  return out.meet_link;
 }
 
 // emails + pushes everyone invited to a new event; the server checks the caller is a member
