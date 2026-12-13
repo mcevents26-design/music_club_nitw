@@ -8,6 +8,7 @@
 
 const { createClient } = require("@supabase/supabase-js");
 const { pushTo } = require("./_push");
+const { open } = require("./_chatkey");
 
 // band members @-tagged in the text. Each @ takes the longest name that follows it,
 // so "@Abhinav S N" tags Abhinav S N, not also an "Abhinav". Same rule as mentionParts() in the portal.
@@ -79,6 +80,7 @@ module.exports = async (req, res) => {
     // an encrypted message (e1:…) can't be read here: the sender's browser says who it tagged, and the
     // notification doesn't quote it. They can only ping their own bandmates, same as tagging them would.
     const sealed = msg.body.startsWith("e1:");
+    if (!sealed) msg.body = open(msg.body); // encrypted at rest with CHAT_KEY (_chatkey.js)
     const named = sealed ? [].concat(req.body.tagged || []).map(String) : taggedIn(msg.body, band.members);
     const tagged = [...new Set(named)].filter(n => n !== me.name && band.members.includes(n));
     const sent = await pushTo(sb, tagged, {
