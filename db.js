@@ -365,25 +365,141 @@ export async function createBand(songId, members, by) {
   return data.id;
 }
 
+/* ---------- end-to-end encryption (supabase-chat-e2e.sql) ----------
+   Each browser has an ECDH key pair; the private half is stored non-extractable in IndexedDB and never leaves it.
+   Each band has one AES-256-GCM chat key, kept in the database only sealed (encrypted) for every device of every
+   band member. Any band member who has the key seals it for bandmates' new devices when they open the portal.
+   ponytail: nobody verifies whose public key is whose, so someone with the service-role key could slip in a fake
+   device and be handed the key. Add key fingerprints people compare in person if that threat matters. */
+
+const subtle = globalThis.crypto.subtle;
+const EC = { name: "ECDH", namedCurve: "P-256" };
+const b64 = u8 => { let s = ""; for (const x of u8) s += String.fromCharCode(x); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+
+// ECDH shared secret → HKDF → AES key
+async function sharedKey(priv, pubJwk, use) {
+  const pub = await subtle.importKey("jwk", pubJwk, EC, false, []);
+  const bits = await subtle.deriveBits({ name: "ECDH", public: pub }, priv, 256);
+  const hk = await subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+  return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: new TextEncoder().encode("mc-band-key") },
+    hk, { name: "AES-GCM", length: 256 }, false, [use]);
+}
+
+// seal bytes for one device's public key, using a throwaway key pair on our side
+export async function seal(pubJwk, bytes) {
+  const eph = await subtle.generateKey(EC, true, ["deriveBits"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await subtle.encrypt({ name: "AES-GCM", iv }, await sharedKey(eph.privateKey, pubJwk, "encrypt"), bytes);
+  return JSON.stringify({ e: await subtle.exportKey("jwk", eph.publicKey), iv: b64(iv), ct: b64(new Uint8Array(ct)) });
+}
+
+export async function unseal(priv, sealed) {
+  const { e, iv, ct } = JSON.parse(sealed);
+  return new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await sharedKey(priv, e, "decrypt"), unb64(ct)));
+}
+
+const ENC = "e1:"; // marks an encrypted message body: e1:<iv>:<ciphertext>
+export async function encryptText(raw, text) {
+  const key = await subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return ENC + b64(iv) + ":" + b64(new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text))));
+}
+export async function decryptText(raw, body) {
+  const [iv, ct] = body.slice(ENC.length).split(":");
+  const key = await subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  return new TextDecoder().decode(await subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, key, unb64(ct)));
+}
+
+// this browser's key pair for this member, made on first use
+function idb(mode, fn) {
+  return new Promise((ok, fail) => {
+    const open = indexedDB.open("mc-e2e", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("keys");
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const req = fn(open.result.transaction("keys", mode).objectStore("keys"));
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => fail(req.error);
+    };
+  });
+}
+async function myDevice(member) {
+  let d = await idb("readonly", s => s.get("dev:" + member));
+  if (!d) {
+    const kp = await subtle.generateKey(EC, false, ["deriveBits"]); // private half can't be exported, even by this page
+    d = { id: crypto.randomUUID(), priv: kp.privateKey, pub: await subtle.exportKey("jwk", kp.publicKey) };
+    await idb("readwrite", s => s.put(d, "dev:" + member));
+  }
+  return d;
+}
+
+let e2eOn = false;      // the SQL has been run: never send a band message unencrypted
+const bandKeys = {};    // band id → raw chat key, in memory only
+export const isEncrypted = bandId => !!bandKeys[bandId];
+
+// Unlocks the chat keys of my bands on this browser, starts a key for bands that have none,
+// and seals the key for bandmates' devices that don't have it yet. Safe to call on every load.
+export async function unlockBands(me, bands) {
+  if (!serverMode || !bands.length) return;
+  const c = await client();
+  const probe = await c.from("band_keys").select("band_id,device_id,sealed").in("band_id", bands.map(b => b.id));
+  if (probe.error) return; // supabase-chat-e2e.sql not run yet: chats stay as they were
+  e2eOn = true;
+  const dev = await myDevice(me);
+  const reg = await c.from("member_keys").upsert({ device_id: dev.id, member_name: me, pub: dev.pub }, { onConflict: "device_id", ignoreDuplicates: true });
+  if (reg.error) throw reg.error;
+  const names = [...new Set(bands.flatMap(b => b.members))];
+  const { data: devices, error } = await c.from("member_keys").select("device_id,member_name,pub").in("member_name", names);
+  if (error) throw error;
+
+  for (const b of bands) {
+    const wraps = probe.data.filter(w => w.band_id === b.id);
+    const mine = wraps.find(w => w.device_id === dev.id);
+    if (mine) {
+      try { bandKeys[b.id] = await unseal(dev.priv, mine.sealed); } catch (e) { continue; } // bad seal: wait for another
+    } else if (!wraps.length) {
+      const raw = crypto.getRandomValues(new Uint8Array(32));
+      const won = await c.rpc("start_band_key", { b: b.id, dev: dev.id, sealed: await seal(dev.pub, raw) });
+      if (won.error) throw won.error;
+      if (!won.data) continue; // a bandmate started it a moment ago; their seal for us comes next time
+      bandKeys[b.id] = raw;
+    } else continue; // locked here until a bandmate opens the portal and seals the key for this browser
+
+    const have = new Set(wraps.map(w => w.device_id).concat(dev.id));
+    const rows = await Promise.all(devices
+      .filter(d => b.members.includes(d.member_name) && !have.has(d.device_id))
+      .map(async d => ({ band_id: b.id, device_id: d.device_id, sealed: await seal(d.pub, bandKeys[b.id]) })));
+    if (rows.length) await c.from("band_keys").upsert(rows, { onConflict: "band_id,device_id", ignoreDuplicates: true });
+  }
+}
+
 export async function loadMessages(bandId) {
   const c = await client();
   const { data, error } = await c.from("band_messages").select("id,author,body,created_at").eq("band_id", bandId).order("created_at").limit(500);
   if (error) throw error;
-  return data;
+  const raw = bandKeys[bandId];
+  return Promise.all(data.map(async m => {
+    if (!m.body.startsWith(ENC)) return m; // sent before encryption was switched on
+    try { return { ...m, body: await decryptText(raw, m.body) }; }
+    catch (e) { return { ...m, body: "🔒 Can't read this on this device yet: it unlocks once a bandmate opens the portal." }; }
+  }));
 }
 
-// tagged = true when the message @-tags someone: the server then reads the saved message and
-// notifies exactly the people tagged in it
-export async function sendMessage(bandId, author, body, tagged) {
+// tagged = names @-tagged in the message: the server can't read it any more, so it's told who to notify
+// (it still checks they're in the band)
+export async function sendMessage(bandId, author, text, tagged) {
   const c = await client();
+  if (e2eOn && !bandKeys[bandId]) throw new Error("This chat is locked on this device until a bandmate opens the portal");
+  const body = bandKeys[bandId] ? await encryptText(bandKeys[bandId], text) : text;
   const { data, error } = await c.from("band_messages").insert({ band_id: bandId, author, body }).select("id").single();
   if (error) throw error;
-  if (tagged) {
+  if (tagged && tagged.length) {
     const { data: s } = await c.auth.getSession();
     fetch(new URL("./api/band-call", window.location.href), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + (s.session?.access_token || "") },
-      body: JSON.stringify({ band: bandId, message: data.id })
+      body: JSON.stringify({ band: bandId, message: data.id, tagged })
     }).catch(() => {});
   }
 }

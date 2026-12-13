@@ -192,4 +192,35 @@ describe("band chat tags", () => {
     assert.equal(r.statusCode, 200);
     assert.deepEqual(r.body.tagged, ["Bob"]);
   });
+
+  test("encrypted message: tags come from the sender, but only bandmates, never yourself", async () => {
+    tables.bands = [{ id: 1, song_id: 5, members: ["Alice", "Bob"] }];
+    tables.band_messages = [{ id: 7, band_id: 1, author: "Alice", body: "e1:abc:def", created_at: now() }];
+    const r = await call(bandCall, { body: { band: 1, message: 7, tagged: ["Bob", "Alice", "Mallory", "Bob"] }, headers: { authorization: "Bearer good" } });
+    assert.equal(r.statusCode, 200);
+    assert.deepEqual(r.body.tagged, ["Bob"]);
+  });
+});
+
+describe("band chat encryption (db.js)", () => {
+  test("chat key sealed for a device opens only with that device's key; messages round-trip", async () => {
+    const db = await import("../db.js");
+    const { subtle } = globalThis.crypto;
+    const EC = { name: "ECDH", namedCurve: "P-256" };
+    const alice = await subtle.generateKey(EC, false, ["deriveBits"]);
+    const bob = await subtle.generateKey(EC, false, ["deriveBits"]);
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+
+    const sealed = await db.seal(await subtle.exportKey("jwk", alice.publicKey), raw);
+    assert.deepEqual(await db.unseal(alice.privateKey, sealed), raw);
+    await assert.rejects(db.unseal(bob.privateKey, sealed), "another device can't open it");
+
+    const body = await db.encryptText(raw, "capo on 3? 🎸 @Bob");
+    assert.ok(body.startsWith("e1:") && !body.includes("capo"));
+    assert.equal(await db.decryptText(raw, body), "capo on 3? 🎸 @Bob");
+    await assert.rejects(db.decryptText(crypto.getRandomValues(new Uint8Array(32)), body), "wrong key");
+    const [iv, ct] = body.slice(3).split(":");
+    const flipped = "e1:" + iv + ":" + (ct[0] === "A" ? "B" : "A") + ct.slice(1);
+    await assert.rejects(db.decryptText(raw, flipped), "tampered message");
+  });
 });

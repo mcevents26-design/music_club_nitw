@@ -1244,6 +1244,8 @@ class Component extends DCLogic {
       this.setState({
         account, user: name, bookings: d.bookings, profiles: d.profiles, moms: d.minutes, songs: d.songs || [], dbEvents, bands, dbErr: ""
       }, () => { this.loadProfile(name); this.pullChat(); this.syncCallChannels(); });
+      // chat keys for this browser (end-to-end encryption); the open chat re-reads once they're unlocked
+      this.db.unlockBands(name, bands).then(() => this.pullChat()).catch(e => console.warn("chat keys:", e));
       if (this.recapFor !== name) { this.recapFor = name; this.db.loadRecap().then(recap => this.setState({ recap, recapIdx: undefined })).catch(() => {}); }
       this.db.pushStatus().then(pushState => this.setState({ pushState })).catch(() => {});
     } catch (e) {
@@ -1756,7 +1758,7 @@ class Component extends DCLogic {
           const body = (st.chatText || "").trim();
           if (!body || !open) return;
           this.setState({ chatText: "" });
-          const tagged = mentionParts(body, open.members).some(pt => pt.name && pt.name !== me);
+          const tagged = [...new Set(mentionParts(body, open.members).filter(pt => pt.name && pt.name !== me).map(pt => pt.name))];
           this.db.sendMessage(open.id, me, body, tagged).then(() => this.pullChat())
             .catch(e => this.setState({ chatText: body, dbErr: String(e.message || e) }));
         };
@@ -1766,7 +1768,7 @@ class Component extends DCLogic {
             open: () => this.openChat(b.id)
           })),
           noBands: !bands.length, chatOpen: !!open,
-          chatTitle: open ? open.song : "", chatWho: open ? open.members.join(", ") : "",
+          chatTitle: open ? open.song : "", chatWho: open ? (this.db.isEncrypted(open.id) ? "🔒 end-to-end encrypted · " : "") + open.members.join(", ") : "",
           // newest first inside a column-reverse box, so the view sits at the latest message on its own
           chatMsgs: (st.chatMsgs || []).slice().reverse().map(m => ({
             author: m.author === me ? "you" : m.author, when: when(m.created_at),
