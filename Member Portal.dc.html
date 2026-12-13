@@ -535,6 +535,9 @@
           <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.45)">{{ chatWho }}</span>
         </div>
         <div style="height:min(55vh,460px);overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column-reverse;gap:10px">
+          <sc-if value="{{ chatLoading }}" hint-placeholder-val="{{ false }}">
+            <span style="align-self:center;margin:auto 0;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.45)">Loading messages…</span>
+          </sc-if>
           <sc-for list="{{ chatMsgs }}" as="m" hint-placeholder-count="3">
             <div style="align-self:{{ m.align }};max-width:80%;padding:9px 12px;border-radius:10px;background:{{ m.bg }};display:flex;flex-direction:column;gap:4px">
               <span style="font-family:'JetBrains Mono',monospace;font-size:9.5px;color:rgba(243,241,236,.45)">{{ m.author }} · {{ m.when }}</span>
@@ -1198,6 +1201,7 @@ const split = s => (s || "").split(",").map(x => x.trim()).filter(Boolean);
 class Component extends DCLogic {
   state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [] };
 
+  chatCache = {}; // band id → messages, in memory only (never stored on the device)
   async componentDidMount() {
     // closed bell items stay closed across reloads and re-logins (kept in this browser)
     if (SERVER) try { this.setState({ dismissedNotifs: JSON.parse(localStorage.getItem(KEY) || "{}").dismissedNotifs || [] }); } catch (e) {}
@@ -1245,7 +1249,11 @@ class Component extends DCLogic {
         account, user: name, bookings: d.bookings, profiles: d.profiles, moms: d.minutes, songs: d.songs || [], dbEvents, bands, dbErr: ""
       }, () => { this.loadProfile(name); this.pullChat(); this.syncCallChannels(); });
       // chat keys for this browser, only to read messages sent while encryption was on; the open chat re-reads once unlocked
-      this.db.unlockBands(name, bands).then(() => this.pullChat()).catch(e => console.warn("chat keys:", e));
+      this.db.unlockBands(name, bands).then(() => this.pullChat()).catch(e => console.warn("chat keys:", e))
+        // fetch every chat in the background now, so opening one shows messages straight away (kept in memory only)
+        .then(() => bands.forEach(b => {
+          if (!this.chatCache[b.id]) this.db.loadMessages(b.id).then(m => { this.chatCache[b.id] = this.chatCache[b.id] || m; }).catch(() => {});
+        }));
       if (this.recapFor !== name) { this.recapFor = name; this.db.loadRecap().then(recap => this.setState({ recap, recapIdx: undefined })).catch(() => {}); }
       this.db.pushStatus().then(pushState => this.setState({ pushState })).catch(() => {});
     } catch (e) {
@@ -1260,8 +1268,9 @@ class Component extends DCLogic {
     if (!(this.state.bands || []).some(b => b.id === id)) return this.setState({ chatBand: null, chatMsgs: [] });
     try {
       const chatMsgs = await this.db.loadMessages(id);
-      if (this.state.chatBand === id) this.setState({ chatMsgs });
-    } catch (e) { this.setState({ dbErr: String(e.message || e) }); }
+      this.chatCache[id] = chatMsgs;
+      if (this.state.chatBand === id) this.setState({ chatMsgs, chatLoading: false });
+    } catch (e) { this.setState({ dbErr: String(e.message || e), chatLoading: false }); }
   }
   /* ---- band voice calls (voice.js does the audio) ---- */
   // one private channel per band you're in, so a call can ring you while the portal is open
@@ -1346,7 +1355,11 @@ class Component extends DCLogic {
     this.setState({ callBand: null, callPeers: [], callMuted: false });
   }
 
-  openChat(id) { this.setState({ tab: "chat", chatBand: id, chatMsgs: [], chatText: "" }, () => this.pullChat()); }
+  // shows the last messages we have at once, then refreshes them
+  openChat(id) {
+    const have = this.chatCache[id];
+    this.setState({ tab: "chat", chatBand: id, chatMsgs: have || [], chatLoading: !have, chatText: "" }, () => this.pullChat());
+  }
 
   persist(next) {
     const s = { ...this.state, ...next };
@@ -1728,6 +1741,7 @@ class Component extends DCLogic {
       googleSignIn: () => { if (this.db) this.db.signInWithGoogle(); },
       signOut: () => {
         if (this.db && this.db.serverMode) this.db.signOut();
+        this.chatCache = {};
         this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [] }); this.recapFor = null;
       },
       onMine: st.tab === "mine", onSongs: st.tab === "songs", onChat: st.tab === "chat", onDay: st.tab === "day", onJam: st.tab === "jam", onSkills: st.tab === "skills", onProfile: st.tab === "profile", onMinutes: st.tab === "minutes", onEvents: st.tab === "events",
@@ -1768,6 +1782,7 @@ class Component extends DCLogic {
             open: () => this.openChat(b.id)
           })),
           noBands: !bands.length, chatOpen: !!open,
+          chatLoading: !!st.chatLoading,
           chatTitle: open ? open.song : "", chatWho: open ? open.members.join(", ") : "",
           // newest first inside a column-reverse box, so the view sits at the latest message on its own
           chatMsgs: (st.chatMsgs || []).slice().reverse().map(m => ({
