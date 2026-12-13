@@ -1,5 +1,6 @@
 // Band chat phone notifications:
-//   { band }           rings the band: "X is calling" to everyone else (the call itself is WebRTC in the browser)
+//   { band }           rings the band: "X is calling" to everyone else, repeated every 5s for ~30s until someone joins
+//                      or the caller hangs up (the call itself is WebRTC in the browser)
 //   { band, message }  "X tagged you": read from the saved message, so only names really @-tagged in it get one
 //
 // Env vars: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, VAPID_* (see _push.js)
@@ -18,6 +19,32 @@ function taggedIn(body, members) {
   }
   return [...out];
 }
+
+// a call is picked up when someone else joins it, and over when the caller hangs up (message kinds from voice.js)
+const callSettled = (m, caller) => !!m && ((m.kind === "join" && m.from !== caller) || (m.kind === "leave" && m.from === caller));
+
+// listen on the band's call channel (service role) so the repeats stop once the call is settled.
+// If we can't listen, report settled: better one notification than ringing on after it's answered.
+function watchCall(sb, bandId, caller) {
+  return new Promise(done => {
+    let settled = false;
+    const resolve = w => { settled = true; done(w); };
+    const w = { done: false, close: () => {} };
+    try {
+      const ch = sb.channel("band-call:" + bandId, { config: { private: true } })
+        .on("broadcast", { event: "sig" }, ({ payload }) => { if (callSettled(payload, caller)) w.done = true; })
+        .subscribe(status => {
+          if (status === "SUBSCRIBED") resolve(w);
+          else if (status !== "CLOSED") { w.done = true; resolve(w); }
+        });
+      w.close = () => sb.removeChannel(ch);
+    } catch (e) { w.done = true; resolve(w); }
+    // never connected in 5s: give up on repeats (only if it hasn't connected already)
+    setTimeout(() => { if (!settled) { w.done = true; resolve(w); } }, 5000).unref?.();
+  });
+}
+
+const REPEATS = 5, GAP_MS = 5000; // first ping + 5 more, 5s apart: rings for about 30s
 
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN || "");
@@ -58,14 +85,27 @@ module.exports = async (req, res) => {
     return res.status(200).json({ tagged, sent });
   }
 
-  const rung = await pushTo(sb, band.members.filter(n => n !== me.name), {
+  const others = band.members.filter(n => n !== me.name);
+  const ringing = {
     title: me.name + " is calling",
     body: songName + " · tap to join the voice call",
     url: "/portal?call=" + band.id,
     tag: "band-call-" + band.id,
     ttl: 60, urgency: "high" // a call is over in a minute: deliver now or not at all
-  });
-  return res.status(200).json({ rung });
+  };
+  const rung = await pushTo(sb, others, ringing);
+  // a web page can't ring a closed phone non-stop, so re-send the same notification (renotify in sw.js makes it sound again)
+  // ponytail: the function stays open ~30s per call; fine at club size
+  let repeats = 0;
+  if (rung) {
+    const w = await watchCall(sb, band.id, me.name);
+    for (let i = 0; i < REPEATS && !w.done; i++) {
+      await new Promise(r => setTimeout(r, GAP_MS));
+      if (!w.done) { await pushTo(sb, others, ringing); repeats++; }
+    }
+    w.close();
+  }
+  return res.status(200).json({ rung, repeats });
 };
 
-Object.assign(module.exports, { taggedIn });
+Object.assign(module.exports, { taggedIn, callSettled });
