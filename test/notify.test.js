@@ -143,6 +143,16 @@ describe("band-call (ring the band)", () => {
   });
 });
 
+test("a call stops ringing when someone else joins or the caller hangs up", () => {
+  const { callSettled } = bandCall;
+  assert.ok(callSettled({ kind: "join", from: "Bob" }, "Alice"));
+  assert.ok(callSettled({ kind: "leave", from: "Alice" }, "Alice"));
+  assert.ok(!callSettled({ kind: "join", from: "Alice" }, "Alice"), "the caller's own join");
+  assert.ok(!callSettled({ kind: "leave", from: "Bob" }, "Alice"), "someone else leaving");
+  assert.ok(!callSettled({ kind: "ring", from: "Alice" }, "Alice"));
+  assert.ok(!callSettled(null, "Alice"));
+});
+
 describe("band chat tags", () => {
   const { taggedIn } = bandCall;
   const now = () => new Date().toISOString();
