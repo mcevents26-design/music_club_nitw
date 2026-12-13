@@ -37,7 +37,7 @@ self.addEventListener("push", e => {
   // a band call stays on screen and buzzes until answered; a web page can't set its own ringtone, so the phone's notification sound plays
   const call = String(d.tag || "").startsWith("band-call-") && !d.missed;
   e.waitUntil(self.registration.showNotification(d.title || "Music Club NITW", {
-    body: d.body || "", icon: "assets/logo.png", badge: "assets/logo.png", tag: d.tag, data: { url: d.url || "/portal" },
+    body: d.body || "", icon: "assets/logo.png", badge: "assets/badge.png", tag: d.tag, data: { url: d.url || "/portal" },
     ...(call ? { requireInteraction: true, renotify: true, vibrate: [500, 300, 500, 300, 500, 300, 500], actions: [{ action: "join", title: "Join call" }] } : {}),
     ...(d.missed ? { renotify: true } : {}) // replaces the ringing one, and still alerts once
   }));
