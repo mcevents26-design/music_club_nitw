@@ -22,7 +22,7 @@ async function pushTo(sb, names, payload) {
     let sent = 0;
     await Promise.all((data || []).map(async r => {
       try {
-        await webpush.sendNotification(r.sub, JSON.stringify({ url: "/portal", ...payload }), { TTL: 3600 });
+        await webpush.sendNotification(r.sub, JSON.stringify({ url: "/portal", ...payload }), { TTL: payload.ttl || 3600, urgency: payload.urgency || "normal" });
         sent++;
       } catch (e) {
         // phone unsubscribed or app removed: forget it

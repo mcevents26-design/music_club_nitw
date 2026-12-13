@@ -62,7 +62,8 @@ module.exports = async (req, res) => {
     title: me.name + " is calling",
     body: songName + " · tap to join the voice call",
     url: "/portal?call=" + band.id,
-    tag: "band-call-" + band.id
+    tag: "band-call-" + band.id,
+    ttl: 60, urgency: "high" // a call is over in a minute: deliver now or not at all
   });
   return res.status(200).json({ rung });
 };

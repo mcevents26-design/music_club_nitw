@@ -34,8 +34,11 @@ self.addEventListener("fetch", e => {
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data.json(); } catch (_) {}
+  // a band call stays on screen and buzzes until answered; a web page can't set its own ringtone, so the phone's notification sound plays
+  const call = String(d.tag || "").startsWith("band-call-");
   e.waitUntil(self.registration.showNotification(d.title || "Music Club NITW", {
-    body: d.body || "", icon: "assets/logo.png", badge: "assets/logo.png", tag: d.tag, data: { url: d.url || "/portal" }
+    body: d.body || "", icon: "assets/logo.png", badge: "assets/logo.png", tag: d.tag, data: { url: d.url || "/portal" },
+    ...(call ? { requireInteraction: true, renotify: true, vibrate: [500, 300, 500, 300, 500, 300, 500], actions: [{ action: "join", title: "Join call" }] } : {})
   }));
 });
 

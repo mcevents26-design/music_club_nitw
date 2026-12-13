@@ -1283,13 +1283,32 @@ class Component extends DCLogic {
     if (this.call) return;
     clearTimeout(this.ringT);
     this.setState({ ringing: { band, from } });
-    this.ringT = setTimeout(() => this.setState({ ringing: null }), 45000);
+    this.ringTone(true);
+    if (navigator.vibrate) navigator.vibrate([500, 300, 500, 300, 500]);
+    this.ringT = setTimeout(() => this.stopRing(), 45000);
+  }
+  stopRing() { clearTimeout(this.ringT); this.ringTone(false); this.setState({ ringing: null }); }
+  // two short beeps every 2s, like a phone. ponytail: the browser stays silent until you've tapped the page once (autoplay rule)
+  ringTone(on) {
+    clearInterval(this.toneT);
+    if (!on) return;
+    try {
+      const ac = this.ac || (this.ac = new (window.AudioContext || window.webkitAudioContext)());
+      if (ac.resume) ac.resume();
+      const beep = () => { for (const t of [0, 0.3]) {
+        const o = ac.createOscillator(), g = ac.createGain(), at = ac.currentTime + t;
+        o.frequency.value = 480; g.gain.setValueAtTime(0.25, at); g.gain.setValueAtTime(0, at + 0.22);
+        o.connect(g).connect(ac.destination); o.start(at); o.stop(at + 0.22);
+      } };
+      beep(); this.toneT = setInterval(beep, 2000);
+    } catch (e) {}
   }
   async startCall(id, ringOthers) {
     this.endCall();
     if (!this.chans || !this.chans[id]) return;
     const me = this.state.user;
     const [ch, voice] = await Promise.all([this.chans[id], import("./voice.js")]);
+    this.ringTone(false);
     const call = this.call = voice.createCall({ me, send: ch.send, onPeers: callPeers => this.call === call && this.setState({ callPeers }) });
     this.setState({ callBand: id, callPeers: [], callMuted: false, ringing: null });
     try { await call.join(); }
@@ -1749,7 +1768,7 @@ class Component extends DCLogic {
           ringFrom: st.ringing ? st.ringing.from : "",
           ringSong: st.ringing ? (bands.find(b => b.id === st.ringing.band) || {}).song || "" : "",
           joinRing: () => st.ringing && this.startCall(st.ringing.band, false),
-          declineRing: () => { clearTimeout(this.ringT); this.setState({ ringing: null }); },
+          declineRing: () => this.stopRing(),
           onChatText: e => this.setState({ chatText: e.target.value.slice(0, 2000) }),
           sendChat: send,
           mentionOpen: mentions.length > 0,
