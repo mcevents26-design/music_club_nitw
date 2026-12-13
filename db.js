@@ -495,6 +495,11 @@ export async function loadMessages(bandId) {
   }));
 }
 
+// your own message, removed for the whole band (the server checks it's yours)
+export const deleteMessage = (bandId, id) => chatApi("", { band: bandId, remove: id });
+// the whole chat and its messages, for everyone in the band
+export const deleteBand = bandId => chatApi("", { band: bandId, removeChat: true });
+
 // tagged = names @-tagged in the message; the server reads the message itself and checks they're in the band
 export async function sendMessage(bandId, author, text, tagged) {
   const data = await chatApi("", { band: bandId, text });
@@ -524,13 +529,14 @@ export async function bandChannel(bandId, onMsg) {
 
 // rings everyone else in the band on their phones; the server checks you're in the band
 // missed = the call ended unanswered: "Missed call from …" replaces the ringing notification
-export async function ringBand(bandId, missed) {
+// to = one bandmate's name: ring only them (a one-to-one call)
+export async function ringBand(bandId, missed, to) {
   const c = await client();
   const { data } = await c.auth.getSession();
   await fetch(new URL("./api/band-call", window.location.href), {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token || "") },
-    body: JSON.stringify({ band: bandId, ...(missed ? { missed: true } : {}) }),
+    body: JSON.stringify({ band: bandId, ...(missed ? { missed: true } : {}), ...(to ? { to } : {}) }),
     keepalive: true // still goes out if the caller hangs up by closing the page
   });
 }

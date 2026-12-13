@@ -7,6 +7,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "x";
 process.env.SMTP_USER = "club@example.test";
 process.env.SMTP_PASS = "x";
 delete process.env.VAPID_PUBLIC_KEY;
+process.env.CHAT_KEY = require("node:crypto").randomBytes(32).toString("base64");
 
 // fakes must be installed before the handlers load (they destructure at require time)
 const MEMBERS = [
@@ -16,7 +17,8 @@ const MEMBERS = [
 let tables, sent;
 function query(rows) {
   const q = { then: (ok, err) => Promise.resolve({ data: rows, error: null }).then(ok, err) };
-  for (const m of ["select", "eq", "gte", "lt", "in", "match", "update", "delete"]) q[m] = () => q;
+  for (const m of ["select", "gte", "lt", "in", "match", "update", "delete"]) q[m] = () => q;
+  q.eq = (col, v) => query(rows.filter(r => !(col in r) || r[col] === v)); // filters on columns the fake rows have
   q.ilike = (col, v) => query(rows.filter(r => String(r[col]).toLowerCase() === String(v).toLowerCase()));
   q.maybeSingle = async () => ({ data: rows[0] || null });
   return q;
@@ -31,6 +33,7 @@ require("nodemailer").createTransport = () => ({ sendMail: async m => { sent.pus
 const notifyNewEvent = require("../api/notify-new-event");
 const notifyEvents = require("../api/notify-events");
 const bandCall = require("../api/band-call");
+const bandChat = require("../api/band-chat");
 
 async function call(handler, { method = "POST", body = {}, headers = {} } = {}) {
   const res = {
@@ -151,6 +154,32 @@ describe("band-call (ring the band)", () => {
     assert.equal(r.statusCode, 200);
     assert.ok(!("rung" in r.body), "a missed call isn't a new ring");
   });
+
+  test("one-to-one: only a bandmate other than yourself can be called", async () => {
+    const one = to => call(bandCall, { body: { band: 1, to, missed: true }, headers: { authorization: "Bearer good" } });
+    tables.bands = [{ id: 1, song_id: 5, members: ["Alice", "Bob", "Carol"] }];
+    assert.equal((await one("Bob")).statusCode, 200);
+    assert.equal((await one("Alice")).statusCode, 400, "not yourself");
+    assert.equal((await one("Dave")).statusCode, 400, "not someone outside the band");
+  });
+});
+
+describe("band-chat deletes", () => {
+  const post = body => call(bandChat, { body: { band: 1, ...body }, headers: { authorization: "Bearer good" } });
+
+  test("you can delete your own message, not someone else's", async () => {
+    tables.bands = [{ id: 1, members: ["Alice", "Bob"] }];
+    tables.band_messages = [{ id: 7, band_id: 1, author: "Alice" }, { id: 8, band_id: 1, author: "Bob" }];
+    assert.equal((await post({ remove: 7 })).statusCode, 200);
+    assert.equal((await post({ remove: 8 })).statusCode, 403);
+  });
+
+  test("only a band member can delete the chat", async () => {
+    tables.bands = [{ id: 1, members: ["Bob", "Carol"] }];
+    assert.equal((await post({ removeChat: true })).statusCode, 403);
+    tables.bands = [{ id: 1, members: ["Alice", "Bob"] }];
+    assert.equal((await post({ removeChat: true })).statusCode, 200);
+  });
 });
 
 test("a call stops ringing when someone else joins or the caller hangs up", () => {
@@ -161,6 +190,10 @@ test("a call stops ringing when someone else joins or the caller hangs up", () =
   assert.ok(!callSettled({ kind: "leave", from: "Bob" }, "Alice"), "someone else leaving");
   assert.ok(!callSettled({ kind: "ring", from: "Alice" }, "Alice"));
   assert.ok(!callSettled(null, "Alice"));
+  const room = bandCall.pairRoom("Bob", "Alice");
+  assert.equal(room, bandCall.pairRoom("Alice", "Bob"), "both sides get the same room");
+  assert.ok(callSettled({ kind: "join", from: "Bob", room }, "Alice", room));
+  assert.ok(!callSettled({ kind: "join", from: "Carol" }, "Alice", room), "a band call on the same channel doesn't settle a one-to-one call");
 });
 
 describe("band chat tags", () => {

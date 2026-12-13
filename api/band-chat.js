@@ -1,6 +1,8 @@
 // Band chat messages, encrypted at rest (see _chatkey.js). Only band members get through.
 //   GET  ?band=ID          the band's last 500 messages, decrypted
 //   POST { band, text }    saves a message as you; returns { id }
+//   POST { band, remove }  deletes your own message with that id, for everyone
+//   POST { band, removeChat: true }  deletes the whole chat and its messages, for the whole band
 // Browsers can't write band_messages directly any more (supabase-chat-server-key.sql), so nothing lands there unencrypted.
 //
 // Env vars: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CHAT_KEY
@@ -34,6 +36,19 @@ module.exports = async (req, res) => {
   if (!me) return res.status(403).json({ error: "Members only" });
   if (!band || !(band.members || []).includes(me.name)) return res.status(403).json({ error: "Not your band" });
 
+  if (req.method === "POST" && (req.body || {}).removeChat) {
+    const { error } = await sb.from("bands").delete().eq("id", band.id); // messages go with it (on delete cascade)
+    if (error) return res.status(500).json({ error: error.message });
+    return res.status(200).json({ removed: band.id });
+  }
+  if (req.method === "POST" && (req.body || {}).remove != null) {
+    // only your own message, only in this band
+    const { data, error } = await sb.from("band_messages").delete()
+      .eq("id", Number(req.body.remove)).eq("band_id", band.id).eq("author", me.name).select("id");
+    if (error) return res.status(500).json({ error: error.message });
+    if (!data.length) return res.status(403).json({ error: "You can delete only your own messages." });
+    return res.status(200).json({ removed: data[0].id });
+  }
   if (req.method === "POST") {
     const text = String((req.body || {}).text || "").trim();
     if (!text || text.length > 4000) return res.status(400).json({ error: "A message is 1 to 4000 characters." });
