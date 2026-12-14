@@ -1,14 +1,15 @@
 # Music Club NITW
 
-[![CI](https://github.com/chivukula-vydik/music_club_nitw/actions/workflows/ci.yml/badge.svg)](https://github.com/chivukula-vydik/music_club_nitw/actions/workflows/ci.yml)
-[![reminders](https://github.com/chivukula-vydik/music_club_nitw/actions/workflows/reminders.yml/badge.svg)](https://github.com/chivukula-vydik/music_club_nitw/actions/workflows/reminders.yml)
+[![CI](https://github.com/mcevents26-design/music_club_nitw/actions/workflows/ci.yml/badge.svg)](https://github.com/mcevents26-design/music_club_nitw/actions/workflows/ci.yml)
+[![reminders](https://github.com/mcevents26-design/music_club_nitw/actions/workflows/reminders.yml/badge.svg)](https://github.com/mcevents26-design/music_club_nitw/actions/workflows/reminders.yml)
 
 Website and member portal for the Music Club at NIT Warangal.
 Live at **https://music-club-nitw.vercel.app**
 
 - **Public site**: home, gallery, announcements.
-- **Member portal** (`/portal`): sign in with an `@student.nitw.ac.in` account, book jam-room slots, see the club roster, post minutes of meetings, create events with auto-generated Google Meet links.
-- **Notifications**: branded emails and phone push for new events, 1-day and 15-minute event reminders, jam-slot reminders 1 hour ahead, a daily "today's slots" digest, and direct messages from slot managers.
+- **Member portal** (`/portal`): sign in with an `@student.nitw.ac.in` account, book jam-room slots, see the club roster, post minutes of meetings, create events with auto-generated Google Meet links, and see their own MC Recap '26 slides.
+- **Band chats**: one private chat per song for the people playing it, with @-tags, voice calls (whole band or one bandmate) and message deletion. Messages are encrypted at rest; chats are removed after 4 weeks without a booked slot.
+- **Notifications**: branded emails and phone push for new events, band calls, missed calls and @-tags, 1-day and 15-minute event reminders, jam-slot reminders 1 hour ahead, a daily "today's slots" digest, and direct messages from slot managers.
 - **Installable** as a PWA, with a service worker for offline assets and push.
 
 ## Tech stack
@@ -21,6 +22,7 @@ Live at **https://music-club-nitw.vercel.app**
 | Email | Nodemailer over Gmail SMTP |
 | Push | Web Push (VAPID) via `web-push` |
 | Calendar | Google Calendar API (Meet links) |
+| Voice calls | WebRTC in the browser (`voice.js`), signalling over Supabase Realtime |
 | Scheduling | Vercel cron (daily digest) + GitHub Actions cron every 15 min (reminders) |
 
 ## Architecture
@@ -71,6 +73,7 @@ flowchart LR
 |---|---|
 | **Browser talks to Supabase directly** with the public anon key | No API layer is needed for reads and writes. Postgres **row-level security** is the access control: non-members see nothing, you can only book as yourself, and Tech/Core minutes never reach the other team. |
 | **The service role key is only in `api/`** (Vercel env) | Functions do what the browser can't safely do: send email and push, call Google with the club's token, run schedules. Each one checks the caller's JWT and roster membership itself. |
+| **Chat messages only through `/api/band-chat`** | Messages are sealed with AES-256-GCM using `CHAT_KEY`, which lives only in Vercel. A database dump shows ciphertext. Browsers cannot write `band_messages` directly. |
 | **Email first, push second** | `pushTo()` never throws and is skipped without VAPID keys, so a push failure can't block an email. |
 | **Idempotent reminders** (`notified*` flags) | The GitHub cron can be late or fire twice without anyone getting a duplicate. |
 | **GitHub Actions for the 15-min cron** | Vercel's Hobby plan only allows daily crons. |
@@ -110,6 +113,8 @@ erDiagram
   members ||--o{ push_subs : "member_name"
   members ||--o{ day_managers : "manager"
   songs ||--o{ bookings : "song_id"
+  songs ||--o{ bands : "song_id"
+  bands ||--o{ band_messages : "band_id"
   members {
     text name PK
     text email UK
@@ -139,6 +144,7 @@ The sign-in flow, slot-time encoding, service-worker caching and known limitatio
 ├── Member Portal.dc.html     member portal (served at /portal)
 ├── Gallery.dc.html           gallery
 ├── Announcements.dc.html     announcements
+├── voice.js                  WebRTC band voice calls
 ├── db.js                     portal data layer: Supabase or local demo mode, same API
 ├── supabase-config.js        public Supabase URL + anon key
 ├── sw.js                     service worker: asset cache, push notifications
@@ -146,6 +152,7 @@ The sign-in flow, slot-time encoding, service-worker caching and known limitatio
 ├── support.js                generated React page runtime (do not edit)
 ├── image-slot.js             <image-slot> web component
 ├── rainGlass.js, RainGlass.jsx   WebGL rain-on-glass effect
+├── private/recap/            per-member recap slides (served only via /api/recap)
 ├── oblivion/                 assets + scripts for the Oblivion event theme
 ├── api/                      serverless functions (see below)
 ├── supabase-*.sql            schema migrations, run in order in the Supabase SQL editor
@@ -163,10 +170,13 @@ The sign-in flow, slot-time encoding, service-worker caching and known limitatio
 | `/api/create-event` | POST | member JWT | Create a Google Calendar event with a Meet link |
 | `/api/notify-new-event` | POST | member JWT | Email + push everyone invited to a new event (roster addresses only) |
 | `/api/slot-message` | POST | that day's manager | Message the people booked on a jam slot |
+| `/api/band-chat` | GET / POST | band member JWT | Read, send and delete band chat messages (encrypted at rest); delete a whole chat |
+| `/api/band-call` | POST | band member JWT | Ring the band or one bandmate, missed-call and @-tag notifications |
+| `/api/recap` | GET | member JWT | The caller's own MC Recap '26 slides |
 | `/api/notify-events` | GET | – | Send due reminders, purge minutes > 4 months old. Pinged every 15 min. |
 | `/api/todays-slots` | GET | `CRON_SECRET` | Morning digest to every member (Vercel cron, 07:00 IST) |
 
-`api/_push.js` is a shared helper (the underscore stops Vercel exposing it).
+`api/_push.js` (web push) and `api/_chatkey.js` (chat encryption) are shared helpers; the underscore stops Vercel exposing them.
 
 ## Running locally
 
@@ -191,6 +201,7 @@ Set these in Vercel → Project → Settings → Environment Variables (and `.en
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | Meet link generation |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | phone push (optional, emails still go without it) |
 | `CRON_SECRET` | protects `/api/todays-slots` |
+| `CHAT_KEY` | band chat encryption (32 random bytes, base64). Keep a copy: losing or changing it makes every stored message unreadable. |
 
 Full backend setup, including the Google OAuth and refresh-token steps, is in **[supabase-setup.md](supabase-setup.md)**.
 
@@ -209,6 +220,7 @@ npm test             # node:test
 |---|---|
 | `test/api.test.js` | OTP sign/verify round-trip and tampering (wrong code, wrong email, expired, forged expiry, malformed tokens); institute-email gating; auth checks on every protected endpoint; cron secret enforcement; date validation and hour rollover; jam-slot time mapping; HTML escaping in emails; push being a safe no-op without keys |
 | `test/notify.test.js` | Email endpoints run end-to-end against fake Supabase and SMTP: forged, missing and non-member tokens are refused; HTML in event titles and descriptions is escaped; outside addresses can't be mailed; the event lead can't be spoofed |
+| `test/chatkey.test.js` | Chat encryption round trip, plain-text passthrough, tamper detection |
 | `test/site.test.js` | `vercel.json` routes and crons point at real files; manifest and service-worker precache entries exist; every local `src`/`href` in every page resolves (catches broken asset links before deploy) |
 
 ## CI/CD
