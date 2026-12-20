@@ -1402,6 +1402,11 @@ class Component extends DCLogic {
     return null;
   }
   teamOf(name) { return ((ROSTER.find(r => r[0] === name) || [])[3] || "Core"); }
+  // emails of the people picked for an event: what goes on the Meet's guest list
+  meetGuests(st) {
+    return (st.evAllMembers ? ROSTER.map(r => r[0]) : st.evParticipants || [])
+      .map(p => (ROSTER.find(r => r[0] === p) || [])[7]).filter(Boolean);
+  }
   canSee(aud, name) {
     if (!name) return false;
     if (aud === "Combined") return true;
@@ -1957,10 +1962,9 @@ class Component extends DCLogic {
         this.setState({ evMeetBusy: true, evErr: "" });
         try {
           // the people picked go on the Meet's guest list, so they get straight in (the server adds you too)
-          const guests = (st.evAllMembers ? ROSTER.map(r => r[0]) : st.evParticipants || [])
-            .map(p => (ROSTER.find(r => r[0] === p) || [])[7]).filter(Boolean);
+          const guests = this.meetGuests(st);
           const link = await this.db.createMeet({ title: st.evTitle.trim(), date: st.evDate, time: st.evTime, description: st.evDesc.trim(), guests });
-          this.setState({ evMeet: link, evMeetBusy: false });
+          this.setState({ evMeet: link, evMeetBusy: false, evMeetFor: link + "|" + guests.join(",") });
         } catch (e) { this.setState({ evErr: e.message, evMeetBusy: false }); }
       },
       onEvDate: e => this.setState({ evDate: e.target.value }),
@@ -1985,6 +1989,9 @@ class Component extends DCLogic {
         if (!st.evTime) return this.setState({ evErr: "Time is required" });
         const meet = st.evType === "meeting" ? (st.evMeet || "").trim() : "";
         if (meet && !/^https:\/\/meet\.google\.com\/[\w-]+$/.test(meet)) return this.setState({ evErr: "Meet link must look like https://meet.google.com/abc-defg-hij" });
+        // the Meet's guest list was fixed at Generate; people added after that would have to knock
+        if (meet && (st.evMeetFor || "").startsWith(meet + "|") && st.evMeetFor !== meet + "|" + this.meetGuests(st).join(","))
+          return this.setState({ evErr: "Participants changed after the Meet link was made. Click Generate again so everyone can join directly." });
         const email = st.account?.email || st.loginEmail || "";
         const participants = st.evAllMembers ? [] : (st.evParticipants || []);
         try {
