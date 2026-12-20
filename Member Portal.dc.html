@@ -1929,7 +1929,7 @@ class Component extends DCLogic {
             return {
               title: ev.title + (ev.time ? " · " + ev.time.slice(0, 5) : ""), tag: ev.tag, tagClass: "tag-" + ev.tag,
               isClub: ev.tag === "club" || ev.tag === "task", id: ev.id, desc: ev.desc || "", meet: ev.meet || "", gcalUrl,
-              onDelete: ev.id && (EVENT_ADMINS.some(a => a.toLowerCase() === me.toLowerCase()) || (ev.createdBy || "").toLowerCase() === me.toLowerCase()) ? () => { if (confirm("Delete " + (ev.tag === "task" ? "task" : "event") + " \"" + (ev.title || "") + "\"?")) this.db.deleteEvent(ev.id).then(() => this.pull()); } : null
+              onDelete: ev.id && (EVENT_ADMINS.some(a => a.toLowerCase() === me.toLowerCase()) || (ev.createdBy || "").toLowerCase() === me.toLowerCase()) ? () => { if (confirm("Delete " + (ev.tag === "task" ? "task" : "event") + " \"" + (ev.title || "") + "\"?")) this.db.deleteEvent(ev.id, ev.meet, ev.date).then(() => this.pull()); } : null
             };
           })
         };

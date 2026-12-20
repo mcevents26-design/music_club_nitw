@@ -167,7 +167,7 @@ The sign-in flow, slot-time encoding, service-worker caching and known limitatio
 |---|---|---|---|
 | `/api/send-otp` | POST | institute email | Email a one-time sign-in code |
 | `/api/verify-otp` | POST | signed token | Verify a code (HMAC-signed, 10-min expiry) |
-| `/api/create-event` | POST | member JWT | Create a Google Calendar event with a Meet link |
+| `/api/create-event` | POST, DELETE | member JWT | Create a Google Calendar event with a Meet link; DELETE removes it after the portal event is deleted |
 | `/api/notify-new-event` | POST | member JWT | Email + push everyone invited to a new event (roster addresses only) |
 | `/api/slot-message` | POST | that day's manager | Message the people booked on a jam slot |
 | `/api/band-chat` | GET / POST | band member JWT | Read, send and delete band chat messages (encrypted at rest); delete a whole chat |

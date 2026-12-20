@@ -142,6 +142,8 @@ describe("create-event", () => {
     Object.assign(process.env, { GOOGLE_CLIENT_ID: "x", GOOGLE_CLIENT_SECRET: "x", GOOGLE_REFRESH_TOKEN: "x", SUPABASE_SERVICE_ROLE_KEY: "x" });
     try {
       assert.equal((await call(createEvent)).statusCode, 401);
+      // deleting a Meet needs a signed-in member too
+      assert.equal((await call(createEvent, { method: "DELETE" })).statusCode, 401);
     } finally {
       for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "SUPABASE_SERVICE_ROLE_KEY"]) delete process.env[k];
     }
