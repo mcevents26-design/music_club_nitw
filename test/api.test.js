@@ -252,3 +252,12 @@ describe("recap", () => {
     assert.equal(res.statusCode, 401);
   });
 });
+
+describe("notify-events dayLabel", () => {
+  test("same IST day is today, next day is tomorrow, across the UTC midnight gap", () => {
+    // 2026-12-20 01:00 IST = 2026-12-19 19:30 UTC
+    const now = new Date("2026-12-19T19:30:00Z");
+    assert.equal(notifyEvents.dayLabel("2026-12-20", now), "today");
+    assert.equal(notifyEvents.dayLabel("2026-12-21", now), "tomorrow");
+  });
+});
