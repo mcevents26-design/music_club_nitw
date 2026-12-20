@@ -341,11 +341,19 @@ export async function notifyNewEvent(payload) {
   });
 }
 
-export async function deleteEvent(id) {
+export async function deleteEvent(id, meetLink, date) {
   if (!serverMode) return;
   const c = await client();
   const { error } = await c.from("events").delete().eq("id", id);
   if (error) throw error;
+  // also take the Meet off the club Google Calendar (and the guests' calendars)
+  if (!meetLink) return;
+  const { data } = await c.auth.getSession();
+  await fetch(new URL("./api/create-event", window.location.href), {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token || "") },
+    body: JSON.stringify({ meet_link: meetLink, date })
+  }).catch(() => {});
 }
 
 /* ---------- band chats (supabase-band-chat.sql) ---------- */

@@ -1,5 +1,6 @@
 // Creates an event on the club's Google Calendar with a Google Meet link and
 // returns the link. Members add it to their own calendars manually.
+// DELETE removes that calendar event again once the portal event is deleted.
 //
 // Env vars needed on Vercel (setup steps in supabase-setup.md):
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET — OAuth client from Google Cloud
@@ -37,12 +38,45 @@ function guestList(creator, picked, roster) {
     .filter(e => club.has(e));
 }
 
+async function calendar() {
+  const google = await loadGoogle();
+  const auth = new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+  auth.setCredentials({ refresh_token: process.env.GOOGLE_REFRESH_TOKEN });
+  return google.calendar({ version: "v3", auth });
+}
+
+// Deletes the club calendar event holding this Meet link on that day, which also
+// takes it off the guests' calendars.
+async function deleteMeet(sb, body, res) {
+  const link = String(body.meet_link || "");
+  const date = String(body.date || "");
+  if (!/^https:\/\/meet\.google\.com\/[\w-]+$/.test(link) || !validDate(date))
+    return res.status(400).json({ error: "Meet link and date required" });
+  // only once no portal event uses this link: the database already decided who may delete it
+  const { data: still } = await sb.from("events").select("id").eq("meet_link", link).limit(1);
+  if (still && still.length) return res.status(409).json({ error: "An event still uses this Meet link" });
+  try {
+    const cal = await calendar();
+    const dayStart = new Date(`${date}T00:00:00+05:30`);
+    const { data } = await cal.events.list({
+      calendarId: "primary", singleEvents: true,
+      timeMin: dayStart.toISOString(), timeMax: new Date(dayStart.getTime() + 864e5).toISOString(),
+    });
+    const hits = (data.items || []).filter(e => e.hangoutLink === link);
+    for (const e of hits) await cal.events.delete({ calendarId: "primary", eventId: e.id, sendUpdates: "none" });
+    res.status(200).json({ deleted: hits.length });
+  } catch (e) {
+    console.error("Delete Meet error:", e.message);
+    res.status(500).json({ error: "Failed to delete Meet: " + e.message });
+  }
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN || "");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "POST, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+  if (req.method !== "POST" && req.method !== "DELETE") return res.status(405).json({ error: "POST or DELETE only" });
 
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
   if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET || !GOOGLE_REFRESH_TOKEN || !SUPABASE_SERVICE_ROLE_KEY)
@@ -59,6 +93,7 @@ module.exports = async (req, res) => {
   if (!member) return res.status(403).json({ error: "Members only" });
 
   const body = req.body || {};
+  if (req.method === "DELETE") return deleteMeet(sb, body, res);
   const title = String(body.title || "").trim();
   const date = String(body.date || "").trim();
   const time = String(body.time || "").trim();
@@ -71,10 +106,7 @@ module.exports = async (req, res) => {
   const guests = guestList(email, body.guests, roster);
 
   try {
-    const google = await loadGoogle();
-    const auth2 = new google.auth.OAuth2(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
-    auth2.setCredentials({ refresh_token: GOOGLE_REFRESH_TOKEN });
-    const cal = google.calendar({ version: "v3", auth: auth2 });
+    const cal = await calendar();
     const result = await cal.events.insert({
       calendarId: "primary",
       conferenceDataVersion: 1,
