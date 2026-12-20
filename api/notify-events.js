@@ -20,6 +20,13 @@ const TYPE_COLORS = {
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// "today" if the event falls on the current IST calendar day, else "tomorrow"
+// (the 24-hour reminder can fire for an event later the same day)
+function dayLabel(eventDate, now) {
+  const istToday = new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10);
+  return eventDate === istToday ? "today" : "tomorrow";
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN || "");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -54,7 +61,7 @@ module.exports = async (req, res) => {
 
     let label = "";
     let flagCol = "";
-    if (!ev.notified_1d && diffHrs > 0 && diffHrs <= 24) { label = "tomorrow"; flagCol = "notified_1d"; }
+    if (!ev.notified_1d && diffHrs > 0 && diffHrs <= 24) { label = dayLabel(ev.event_date, now); flagCol = "notified_1d"; }
     else if (!ev.notified_15m && diffMin > 0 && diffMin <= 15) { label = "in 15 minutes"; flagCol = "notified_15m"; }
     if (!label) continue;
 
@@ -222,3 +229,5 @@ module.exports = async (req, res) => {
 
   res.status(200).json({ checked: (events || []).length, sent, slotsSent, purged });
 };
+
+module.exports.dayLabel = dayLabel;
