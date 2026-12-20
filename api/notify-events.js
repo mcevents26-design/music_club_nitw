@@ -230,4 +230,4 @@ module.exports = async (req, res) => {
   res.status(200).json({ checked: (events || []).length, sent, slotsSent, purged });
 };
 
-module.exports.dayLabel = dayLabel;
+Object.assign(module.exports, { dayLabel });
