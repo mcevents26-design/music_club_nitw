@@ -176,7 +176,7 @@ The sign-in flow, slot-time encoding, service-worker caching and known limitatio
 | `/api/notify-events` | GET | – | Send due reminders, purge minutes > 4 months old. Pinged every 15 min. |
 | `/api/todays-slots` | GET | `CRON_SECRET` | Morning digest to every member (Vercel cron, 07:00 IST) |
 
-`api/_push.js` (web push) and `api/_chatkey.js` (chat encryption) are shared helpers; the underscore stops Vercel exposing them.
+`api/_push.js` (web push), `api/_chatkey.js` (chat encryption) and `api/_slots.js` (jam slot times) are shared helpers; the underscore stops Vercel exposing them.
 
 ## Running locally
 
@@ -220,6 +220,7 @@ npm test             # node:test
 |---|---|
 | `test/api.test.js` | OTP sign/verify round-trip and tampering (wrong code, wrong email, expired, forged expiry, malformed tokens); institute-email gating; auth checks on every protected endpoint; cron secret enforcement; date validation and hour rollover; jam-slot time mapping; HTML escaping in emails; push being a safe no-op without keys |
 | `test/notify.test.js` | Email endpoints run end-to-end against fake Supabase and SMTP: forged, missing and non-member tokens are refused; HTML in event titles and descriptions is escaped; outside addresses can't be mailed; the event lead can't be spoofed |
+| `test/slots.test.js` | Jam slot times: every slot code, IST to UTC, midnight slots rolling into the next day |
 | `test/chatkey.test.js` | Chat encryption round trip, plain-text passthrough, tamper detection |
 | `test/site.test.js` | `vercel.json` routes and crons point at real files; manifest and service-worker precache entries exist; every local `src`/`href` in every page resolves (catches broken asset links before deploy) |
 

@@ -193,15 +193,6 @@ describe("slot-message", () => {
 });
 
 describe("todays-slots (cron)", () => {
-  test("slotHour: evening slots, starred late slots, morning slots", () => {
-    assert.equal(todaysSlots.slotHour("6-7"), 18);
-    assert.equal(todaysSlots.slotHour("8-9"), 20);
-    assert.equal(todaysSlots.slotHour("9-10*"), 21);
-    assert.equal(todaysSlots.slotHour("12-1*"), 24);
-    assert.equal(todaysSlots.slotHour("9-10"), 9);
-    assert.equal(todaysSlots.slotHour("11-12"), 11);
-  });
-
   test("refuses to run without CRON_SECRET configured (prevents spam re-triggers)", async () => {
     assert.equal((await call(todaysSlots, { method: "GET" })).statusCode, 401);
   });

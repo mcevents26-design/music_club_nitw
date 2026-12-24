@@ -7,19 +7,15 @@ const nodemailer = require("nodemailer");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 const { pushTo } = require("./_push");
+const { DAYS, slotHour, slotStart, hourLabel } = require("./_slots");
 
-const DAY_IDX = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5, Sunday: 6 };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-// "6-7" → 6 PM, "9-10*" → 9 PM, "12-1*" → 12 AM; week is the Monday as YYYYMMDD
+// e.g. "Monday 30 November · 6 PM–7 PM", in IST
 function slotWhen(week, day, slot) {
-  const h0 = parseInt(slot, 10);
-  const hour = slot.endsWith("*") ? h0 + 12 : h0 < 9 ? h0 + 12 : h0;
-  const w = String(week);
-  const d = new Date(Date.UTC(+w.slice(0, 4), +w.slice(4, 6) - 1, +w.slice(6, 8) + DAY_IDX[day], hour));
-  const date = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-  const fmt = h => (h % 12 || 12) + " " + (h % 24 < 12 ? "AM" : "PM");
-  return `${date} · ${fmt(hour)}–${fmt(hour + 1)}`;
+  const hour = slotHour(slot);
+  const date = slotStart(week, day, slot).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+  return `${date} · ${hourLabel(hour)}–${hourLabel(hour + 1)}`;
 }
 
 function emailHtml({ manager, day, song, when, who, message }) {
@@ -77,7 +73,7 @@ module.exports = async (req, res) => {
   const body = req.body || {};
   const week = Number(body.week), day = String(body.day || ""), slot = String(body.slot || "");
   const message = String(body.message || "").trim();
-  if (!week || !(day in DAY_IDX) || !slot || !message) return res.status(400).json({ error: "Slot and message required" });
+  if (!week || !DAYS.includes(day) || !slot || !message) return res.status(400).json({ error: "Slot and message required" });
   if (message.length > 1000) return res.status(400).json({ error: "Keep the message under 1000 characters" });
 
   const { data: mgr } = await sb.from("day_managers").select("manager").eq("day", day).maybeSingle();

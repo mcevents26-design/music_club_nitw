@@ -2,6 +2,7 @@ const nodemailer = require("nodemailer");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 const { pushTo } = require("./_push");
+const { slotStart } = require("./_slots");
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -151,7 +152,6 @@ module.exports = async (req, res) => {
   }
 
   // jam slot reminders: email the booker + players once, when their slot is <= 1h away
-  const DAY_IDX = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5, Sunday: 6 };
   const lastWeek = new Date(now.getTime() - 8 * 864e5);
   const minWeek = lastWeek.getUTCFullYear() * 10000 + (lastWeek.getUTCMonth() + 1) * 100 + lastWeek.getUTCDate();
   let slotsSent = 0;
@@ -159,11 +159,7 @@ module.exports = async (req, res) => {
   if (slotErr) console.error("Slot query error:", slotErr.message);
   for (const b of slots || []) {
     if (b.hold) continue; // a manager's hold, nobody to remind
-    // slot "6-7" → 18:00, "9-10*" → 21:00, "12-1*" → 24:00 (midnight); times are IST
-    const h0 = parseInt(b.slot, 10);
-    const hour = b.slot.endsWith("*") ? h0 + 12 : h0 < 9 ? h0 + 12 : h0;
-    const w = String(b.week);
-    const start = new Date(Date.UTC(+w.slice(0, 4), +w.slice(4, 6) - 1, +w.slice(6, 8) + DAY_IDX[b.day], hour) - 330 * 60000);
+    const start = slotStart(b.week, b.day, b.slot);
     const mins = Math.round((start.getTime() - now.getTime()) / 60000);
     if (!(mins > 0 && mins <= 60)) continue;
 
