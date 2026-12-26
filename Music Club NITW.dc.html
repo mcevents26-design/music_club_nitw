@@ -1248,7 +1248,12 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',
     cam.aspect=A; cam.updateProjectionMatrix();
     const visH=2*D0*Math.tan(THREE.MathUtils.degToRad(FOV/2)), visW=visH*A;
     if(A>=.8){ Hp=visH*1.06; Wp=Hp*META.aspect; } else { Wp=visW*1.22; Hp=Wp/META.aspect; }
-    const k=D_WORLD/D0; world.scale.set(Wp*META.world.W*k,Hp*META.world.H*k,1); world.position.set(0,0,-D_WORLD);
+    const k=D_WORLD/D0;
+    // wide screens: the artwork's outer ~10% each side is painted near-black (and wider windows run past it),
+    // so grow the backdrop until only its lit middle 80% spans the view, around the guitarist so his glow stays behind him
+    const cover=Math.max(1,visW/(.8*Wp*META.world.W)), anc=at(.54,.67,D_WORLD);
+    world.scale.set(Wp*META.world.W*k*cover,Hp*META.world.H*k*cover,1);
+    world.position.set(anc.x*(1-cover),anc.y*(1-cover),-D_WORLD);
     const G=META.guitarist, kg=D_GUIT/D0; guit.scale.set(G.w*Wp*kg,G.h*Hp*kg,1); guit.position.copy(at(G.x+G.w/2,G.y+G.h/2,D_GUIT));
     const Tt=META.title, kt=D_TITLE/D0; titleGroup.position.copy(at(Tt.x+Tt.w/2,Tt.y+Tt.h/2,D_TITLE)); titleGroup.userData.y=titleGroup.position.y;
     titleGroup.children.forEach(m=>{ if(m.isSprite){ m.scale.set(Tt.w*Wp*kt*1.5,Tt.h*Hp*kt*3,1); m.position.z=-.15; return; }
