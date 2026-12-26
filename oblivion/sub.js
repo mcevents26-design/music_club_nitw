@@ -17,5 +17,11 @@
     if(playing){ audio.pause(); set(false); muted=true; ls.set('mc-beat-muted','1'); } else { muted=false; ls.set('mc-beat-muted',null); start(); } });
   const unlock=()=>{ if(unlocked||muted) return; unlocked=true; start(); };
   ['pointerdown','keydown'].forEach(t=>addEventListener(t,unlock));
+  // keep the track going across pages: remember where it was, carry on there on the next page
+  // (browsers allow sound once the visitor has tapped on this site; where they refuse, the first tap carries on from the same spot)
+  const carry=()=>{ let p=null; try{ p=sessionStorage.getItem('mc-beat-pos'); }catch(e){} if(p&&!muted){ audio.currentTime=+p; start(); } };
+  addEventListener('pagehide',()=>{ try{ sessionStorage.setItem('mc-beat-pos',playing?String(audio.currentTime):''); }catch(e){} });
+  addEventListener('pageshow',e=>{ if(e.persisted) carry(); });   // back/forward cache
+  carry();
 })();
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
