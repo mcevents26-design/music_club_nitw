@@ -1,4 +1,4 @@
-const CACHE = "mc-v5";   // bumped for the cancellation notice: clears every visitor's cached files
+const CACHE = "mc-v6";   // bumped for the Oblivion return: clears every visitor's cached files
 const PRECACHE = [
   "assets/logo.png",
   "assets/photo-band-strip.png"
