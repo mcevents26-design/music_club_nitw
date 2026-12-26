@@ -126,7 +126,7 @@ Slots are stored as strings. Times are IST.
 | `9-10`, `11-12` | hour ≥ 9 → AM |
 | `9-10*`, `12-1*` | `*` = late night → +12 (21:00, 24:00) |
 
-`week` is the Monday of the week as `YYYYMMDD`. This logic is in `slotHour` (`api/todays-slots.js`) and `slotWhen` (`api/slot-message.js`), and both are covered by tests.
+`week` is the Monday of the week as `YYYYMMDD`. This logic is in `api/_slots.js` (`slotHour`, `slotStart`), shared by every function that needs it and covered by `test/slots.test.js`.
 
 ## Key flows
 
@@ -222,4 +222,3 @@ The tests run offline (`node:test`, no extra dependencies). They cover API auth 
 
 - `send-otp` has no rate limit of its own. It only sends to `@student.nitw.ac.in` addresses with fixed content, but someone could repeatedly trigger codes to one student's inbox. Add a per-email cooldown if that happens.
 - `notify-events` is unauthenticated so the GitHub cron can ping it. The `notified*` flags make extra pings harmless.
-- The slot-hour rule is duplicated inline in `notify-events.js`. It should import `slotHour`.

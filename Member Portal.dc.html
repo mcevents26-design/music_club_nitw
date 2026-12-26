@@ -2299,10 +2299,11 @@ class Component extends DCLogic {
         const hr = now.getHours();
         for (const { week, day, t, rec } of mine) {
           const di = dayOrder.indexOf(day);
-          if (week === 0 && (di > todayIdx || (di === todayIdx && parseInt(t) > hr)))
+          // TIMES[0] starts at 9 AM, each slot is 1h
+          if (week > 0 || di > todayIdx || (di === todayIdx && 9 + TIMES.indexOf(t) > hr))
             return day + " " + LABEL[t] + " — " + rec.song;
         }
-        return mine.length ? mine[0].day + " " + LABEL[mine[0].t] : "—";
+        return "—";
       })(),
       ...(() => {
         // all-time stats: walk every booking key ("w<monday>|<day>|<slot>"), not just this + next week

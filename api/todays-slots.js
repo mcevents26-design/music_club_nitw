@@ -4,14 +4,10 @@ const nodemailer = require("nodemailer");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 const { pushTo } = require("./_push");
+const { DAYS, slotHour, hourLabel } = require("./_slots");
 
 const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
-// slot "6-7" → 18, "9-10*" → 21, "12-1*" → 24 (same rules as notify-events.js)
-const slotHour = s => { const h = parseInt(s, 10); return s.endsWith("*") ? h + 12 : h < 9 ? h + 12 : h; };
-const ampm = h => `${h % 12 || 12} ${h % 24 < 12 ? "AM" : "PM"}`;
 
 module.exports = async (req, res) => {
   // no secret = anyone could re-trigger and spam members, so refuse
@@ -56,13 +52,13 @@ module.exports = async (req, res) => {
     const count = mine.length === 1 ? "1 slot" : `${mine.length} slots`;
     const text = mine.length
       ? `Good morning, ${first}!\n\nYou have ${count} in the jam room today (${dateFmt}):\n\n` +
-        mine.map(s => `${ampm(s.hour)}–${ampm(s.hour + 1)}  ${s.song}  (${s.others.length ? "with " + s.others.join(", ") : "solo"})`).join("\n") +
+        mine.map(s => `${hourLabel(s.hour)}–${hourLabel(s.hour + 1)}  ${s.song}  (${s.others.length ? "with " + s.others.join(", ") : "solo"})`).join("\n") +
         `\n\nSee you there!`
       : `Good morning, ${first}!\n\nYou don't have any jam slots today (${dateFmt}).\n\nWant to play? Book one on the portal.`;
     const rows = !mine.length ? `
       <tr><td style="padding:14px;background:rgba(243,241,236,.05);border-radius:8px;text-align:center;color:rgba(243,241,236,.6)">You don't have any slots today. Want to play? Book one on the portal.</td></tr>` : mine.map(s => `
       <tr>
-        <td style="padding:12px 14px 12px 0;border-top:1px solid rgba(243,241,236,.08);white-space:nowrap;vertical-align:top;font-weight:700;color:#f5c542">${ampm(s.hour)}</td>
+        <td style="padding:12px 14px 12px 0;border-top:1px solid rgba(243,241,236,.08);white-space:nowrap;vertical-align:top;font-weight:700;color:#f5c542">${hourLabel(s.hour)}</td>
         <td style="padding:12px 0;border-top:1px solid rgba(243,241,236,.08)">
           <div style="font-weight:600;color:#f3f1ec">${esc(s.song)}</div>
           <div style="margin-top:3px;font-size:12px;color:rgba(243,241,236,.5)">${s.others.length ? "with " + esc(s.others.join(", ")) : "solo"}</div>
@@ -104,10 +100,8 @@ module.exports = async (req, res) => {
       sent++;
     } catch (e) { console.error("Digest error:", name, e.message); }
     // phone ping only for people who actually play today
-    if (mine.length) await pushTo(sb, [name], { title: `Good morning, ${first}! ${count} today`, body: mine.map(s => `${ampm(s.hour)} ${s.song}`).join(" · "), tag: "today-" + week + "-" + day });
+    if (mine.length) await pushTo(sb, [name], { title: `Good morning, ${first}! ${count} today`, body: mine.map(s => `${hourLabel(s.hour)} ${s.song}`).join(" · "), tag: "today-" + week + "-" + day });
   }
 
   res.status(200).json({ day, week, withSlots: Object.keys(byPerson).length, sent });
 };
-
-Object.assign(module.exports, { slotHour });
