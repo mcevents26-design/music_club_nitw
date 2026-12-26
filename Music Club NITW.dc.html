@@ -1255,8 +1255,9 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',
     world.scale.set(Wp*META.world.W*k*cover,Hp*META.world.H*k*cover,1);
     world.position.set(anc.x*(1-cover),anc.y*(1-cover),-D_WORLD);
     // GS: guitarist size on landscape screens (the grown backdrop made him read small); grows up from his feet so he stays on the ground
-    const G=META.guitarist, kg=D_GUIT/D0, GS=A>=.8?1.2:1;
-    guit.scale.set(G.w*Wp*kg*GS,G.h*Hp*kg*GS,1); guit.position.copy(at(G.x+G.w/2,G.y+G.h-G.h*GS/2,D_GUIT));
+    // FV: feet line in poster coords; on landscape it sits just past the bottom edge so his boots touch the bottom of the screen
+    const G=META.guitarist, kg=D_GUIT/D0, GS=A>=.8?1.2:1, FV=A>=.8?.5+.51*visH/Hp:G.y+G.h;
+    guit.scale.set(G.w*Wp*kg*GS,G.h*Hp*kg*GS,1); guit.position.copy(at(G.x+G.w/2,FV-G.h*GS/2,D_GUIT));
     const Tt=META.title, kt=D_TITLE/D0; titleGroup.position.copy(at(Tt.x+Tt.w/2,Tt.y+Tt.h/2,D_TITLE)); titleGroup.userData.y=titleGroup.position.y;
     titleGroup.children.forEach(m=>{ if(m.isSprite){ m.scale.set(Tt.w*Wp*kt*1.5,Tt.h*Hp*kt*3,1); m.position.z=-.15; return; }
       m.scale.set(Tt.w*Wp*kt,Tt.h*Hp*kt,1); m.position.set(m.userData.layer*.0011*Wp,-m.userData.layer*.0016*Hp,-m.userData.layer*.006*Wp); });
