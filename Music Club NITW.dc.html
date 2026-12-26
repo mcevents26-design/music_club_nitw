@@ -1254,7 +1254,9 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',
     const cover=Math.max(1,visW/(.8*Wp*META.world.W)), anc=at(.54,.67,D_WORLD);
     world.scale.set(Wp*META.world.W*k*cover,Hp*META.world.H*k*cover,1);
     world.position.set(anc.x*(1-cover),anc.y*(1-cover),-D_WORLD);
-    const G=META.guitarist, kg=D_GUIT/D0; guit.scale.set(G.w*Wp*kg,G.h*Hp*kg,1); guit.position.copy(at(G.x+G.w/2,G.y+G.h/2,D_GUIT));
+    // GS: guitarist size on landscape screens (the grown backdrop made him read small); grows up from his feet so he stays on the ground
+    const G=META.guitarist, kg=D_GUIT/D0, GS=A>=.8?1.2:1;
+    guit.scale.set(G.w*Wp*kg*GS,G.h*Hp*kg*GS,1); guit.position.copy(at(G.x+G.w/2,G.y+G.h-G.h*GS/2,D_GUIT));
     const Tt=META.title, kt=D_TITLE/D0; titleGroup.position.copy(at(Tt.x+Tt.w/2,Tt.y+Tt.h/2,D_TITLE)); titleGroup.userData.y=titleGroup.position.y;
     titleGroup.children.forEach(m=>{ if(m.isSprite){ m.scale.set(Tt.w*Wp*kt*1.5,Tt.h*Hp*kt*3,1); m.position.z=-.15; return; }
       m.scale.set(Tt.w*Wp*kt,Tt.h*Hp*kt,1); m.position.set(m.userData.layer*.0011*Wp,-m.userData.layer*.0016*Hp,-m.userData.layer*.006*Wp); });
@@ -1266,7 +1268,7 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',
       const band=rockData.length<NR*.55?0:(rockData.length<NR*.9?1:2);
       const D=[14+Math.random()*2,10+Math.random()*2.5,3.2+Math.random()*1.6][band];
       const u=Math.random()*1.2-.1, v=.3+Math.random()*.68;
-      const nearG=u>.28&&u<.78&&v>.42&&v<.95, nearT=v<.4&&u>.08&&u<.9;
+      const nearG=u>.26&&u<.8&&v>.34&&v<.95, nearT=v<.4&&u>.08&&u<.9;
       if(band<2&&(nearG||nearT)) continue;
       if(band===2&&u>.15&&u<.85) continue;     // big foreground rocks only at the edges
       const s=[.008,.013,.017][band]*Wp*(.6+Math.random()*.7);
