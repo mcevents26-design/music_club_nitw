@@ -177,6 +177,12 @@ alter table bookings add column if not exists notified boolean not null default 
 
 Run `supabase-goals.sql` once in the SQL Editor. It adds `goal`, `outcome`, `leftover` and `wrap_notified` to `bookings` and the `close_slot` function members use to say how a slot went. Run it **before** deploying the portal version that has slot goals: that version writes these columns on every booking, so saving a booking fails until they exist.
 
+## Progress page: no-shows and ended slots
+
+Run `supabase-no-shows.sql` once in the SQL Editor, after `supabase-goals.sql`. It adds the `no_shows` table (readable only by day managers and the tracker admin), the functions managers use to mark and undo a no-show, and a trigger that stops anyone but that day's manager dropping or changing a slot once it has ended. Don't add `no_shows` to realtime: it would leak undo events to members.
+
+If the tracker admin changes, edit the name in `is_slot_tracker()` here and `TRACKER_ADMIN` in "Member Portal.dc.html".
+
 ## Google Meet links on events
 
 Run once in the SQL Editor:

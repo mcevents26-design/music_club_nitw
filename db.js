@@ -217,6 +217,28 @@ export async function closeSlot(key, outcome, leftover) {
   if (error) throw error;
 }
 
+/* ---------- no-show marks (supabase-no-shows.sql) ---------- */
+// Only day managers and the tracker admin can read them; the database returns nothing to anyone else.
+// Not live-updated (realtime would leak undo events to members), so the portal reloads them when it needs them.
+
+// key ("w<monday>|<day>|<slot>") → who marked it
+export async function loadNoShows() {
+  if (!serverMode) return localState().noShows || {};
+  const c = await client();
+  const { data, error } = await c.from("no_shows").select("week,day,slot,marked_by");
+  if (error) return {}; // table missing (SQL not run) or not allowed: no marks
+  return Object.fromEntries(data.map(r => ["w" + r.week + "|" + r.day + "|" + r.slot, r.marked_by]));
+}
+
+// that day's manager marks an ended slot "Didn't turn up" (on = true) or undoes it; the database checks both
+export async function markNoShow(key, on) {
+  if (!serverMode) return; // local mode: the portal keeps marks in its own saved state
+  const c = await client();
+  const { week, day, slot } = parseKey(key);
+  const { error } = await c.rpc(on ? "mark_no_show" : "unmark_no_show", { w: week, d: day, s: slot });
+  if (error) throw error;
+}
+
 // Returns the id of the song with this name, creating it if it's new.
 export async function ensureSong(name, by) {
   if (!serverMode || !songsEnabled) return null;
