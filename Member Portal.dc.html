@@ -452,6 +452,27 @@
       <button onClick="{{ openRequest }}" style="padding:13px 22px;border-radius:999px;border:none;background:#d1682e;color:#1a1a1a;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#3d8dbd">Request a slot</button>
     </div>
 
+    <sc-if value="{{ hasWraps }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font-family:'Archivo Black',sans-serif;font-size:16px">Wrap up</span>
+      <span style="margin-top:-6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.45)">how did these slots go? what's left becomes the goal of your next slot for the song</span>
+      <sc-for list="{{ wrapCards }}" as="w" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:10px;padding:16px 20px;border:1px solid rgba(209,104,46,.45);background:rgba(209,104,46,.08)">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <span style="font-size:14.5px;font-weight:600">{{ w.song }}</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.5)">{{ w.when }} · goal: {{ w.goal }}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">
+              <sc-for list="{{ w.outcomes }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.onClick }}" class="{{ o.class }}" style="padding:8px 15px;border-radius:999px;font-size:12.5px;cursor:pointer;font-family:inherit">{{ o.label }}</button></sc-for>
+            </div>
+            <sc-if value="{{ w.needLeft }}" hint-placeholder-val="{{ true }}"><input value="{{ w.left }}" onChange="{{ w.onLeft }}" maxlength="200" placeholder="what's left, e.g. bridge timing" style="padding:11px 13px;border-radius:8px;border:1px solid rgba(243,241,236,.2);background:#171716;color:#f3f1ec;font-size:14px"></sc-if>
+            <sc-if value="{{ w.err }}" hint-placeholder-val="{{ false }}"><span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e8ac86">{{ w.err }}</span></sc-if>
+            <button onClick="{{ w.onSave }}" style="align-self:flex-start;padding:9px 18px;border-radius:999px;border:none;background:#d1682e;color:#1a1a1a;font-size:13px;font-weight:600;cursor:pointer" style-hover="background:#3d8dbd">Save</button>
+          </div>
+      </sc-for>
+    </div>
+    </sc-if>
+
     <sc-if value="{{ pushBanner }}" hint-placeholder-val="{{ false }}">
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border:1px solid rgba(61,141,189,.4);background:rgba(61,141,189,.1)">
       <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 220px">
@@ -493,6 +514,7 @@
             <div style="display:flex;flex-direction:column;gap:4px">
               <span style="font-size:14.5px;font-weight:600">{{ s.song }}</span>
               <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.5)">{{ s.when }}</span>
+              <sc-if value="{{ s.goal }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;color:#e8ac86">goal: {{ s.goal }}</span></sc-if>
             </div>
             <div style="display:flex;gap:9px">
               <button onClick="{{ s.onEdit }}" style="padding:8px 15px;border-radius:999px;border:1px solid rgba(243,241,236,.2);background:transparent;color:rgba(243,241,236,.75);font-size:12.5px;cursor:pointer" style-hover="border-color:#3d8dbd;color:#f3f1ec">Edit / add people</button>
@@ -645,6 +667,7 @@
             <div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:3px">
               <span style="font-size:14px;font-weight:600">{{ r.song }}</span>
               <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.5)">{{ r.people }}</span>
+              <sc-if value="{{ r.goal }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;color:#e8ac86">goal: {{ r.goal }}</span></sc-if>
             </div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
               <sc-if value="{{ r.canMessage }}" hint-placeholder-val="{{ true }}"><button onClick="{{ r.onMessage }}" style="padding:6px 12px;border-radius:999px;border:1px solid rgba(243,241,236,.2);background:transparent;color:rgba(243,241,236,.7);font-size:11.5px;cursor:pointer;text-decoration:none;font-family:inherit" style-hover="border-color:#3d8dbd;color:#f3f1ec">Message</button></sc-if>
@@ -797,6 +820,29 @@
         <sc-if value="{{ songIsNew }}" hint-placeholder-val="{{ false }}">
           <span style="margin-top:-8px;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#e8ac86">new song · will be added to the club list. pick a match above if it's a typo</span>
         </sc-if>
+        <sc-if value="{{ gateOpen }}" hint-placeholder-val="{{ false }}">
+          <span style="font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.6;color:#e8ac86">your last slot for this song has ended. say how it went, then this booking carries on</span>
+          <sc-for list="{{ gateWraps }}" as="g" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:10px;padding:16px 20px;border:1px solid rgba(209,104,46,.45);background:rgba(209,104,46,.08)">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <span style="font-size:14.5px;font-weight:600">{{ g.song }}</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.5)">{{ g.when }} · goal: {{ g.goal }}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">
+              <sc-for list="{{ g.outcomes }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.onClick }}" class="{{ o.class }}" style="padding:8px 15px;border-radius:999px;font-size:12.5px;cursor:pointer;font-family:inherit">{{ o.label }}</button></sc-for>
+            </div>
+            <sc-if value="{{ g.needLeft }}" hint-placeholder-val="{{ true }}"><input value="{{ g.left }}" onChange="{{ g.onLeft }}" maxlength="200" placeholder="what's left, e.g. bridge timing" style="padding:11px 13px;border-radius:8px;border:1px solid rgba(243,241,236,.2);background:#171716;color:#f3f1ec;font-size:14px"></sc-if>
+            <sc-if value="{{ g.err }}" hint-placeholder-val="{{ false }}"><span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e8ac86">{{ g.err }}</span></sc-if>
+            <button onClick="{{ g.onSave }}" style="align-self:flex-start;padding:9px 18px;border-radius:999px;border:none;background:#d1682e;color:#1a1a1a;font-size:13px;font-weight:600;cursor:pointer" style-hover="background:#3d8dbd">Save</button>
+          </div>
+          </sc-for>
+        </sc-if>
+        <sc-if value="{{ showGoal }}" hint-placeholder-val="{{ true }}">
+        <label style="display:flex;flex-direction:column;gap:8px">
+          <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(243,241,236,.45)">By the end of this slot we will...</span>
+          <input value="{{ bookingGoal }}" onChange="{{ onBookingGoal }}" maxlength="200" placeholder="full run at tempo, no stops" style="padding:13px 14px;border-radius:8px;border:1px solid rgba(243,241,236,.2);background:#171716;color:#f3f1ec;font-size:15px">
+        </label>
+        </sc-if>
         <sc-if value="{{ hasClusters }}" hint-placeholder-val="{{ false }}">
           <div style="display:flex;flex-direction:column;gap:8px">
             <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(243,241,236,.45)">Your clusters</span>
@@ -834,6 +880,7 @@
             </sc-for>
           </div>
         </div>
+        <sc-if value="{{ hasBookingErr }}" hint-placeholder-val="{{ false }}"><span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e8ac86">{{ bookingErr }}</span></sc-if>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button onClick="{{ confirmBooking }}" style="flex:1;min-width:120px;padding:13px;border-radius:999px;border:none;background:#d1682e;color:#1a1a1a;font-size:14.5px;font-weight:600;cursor:pointer" style-hover="background:#3d8dbd">{{ bookingConfirm }}</button>
           <sc-if value="{{ bookingExisting }}" hint-placeholder-val="{{ false }}">
@@ -991,6 +1038,7 @@
             <div style="display:flex;flex-direction:column;gap:4px">
               <span style="font-size:14.5px;font-weight:600">{{ s.song }}</span>
               <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.5)">{{ s.when }}</span>
+              <sc-if value="{{ s.goal }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;color:#e8ac86">goal: {{ s.goal }}</span></sc-if>
             </div>
             <button onClick="{{ s.onDrop }}" style="padding:8px 14px;border-radius:999px;border:1px solid rgba(243,241,236,.2);background:transparent;color:rgba(243,241,236,.65);font-size:12.5px;cursor:pointer" style-hover="border-color:#d1682e;color:#d1682e">Drop</button>
           </div>
@@ -1207,7 +1255,7 @@ const KEY = "mc-portal-v1";
 const split = s => (s || "").split(",").map(x => x.trim()).filter(Boolean);
 
 class Component extends DCLogic {
-  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [] };
+  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [] };
 
   chatCache = {}; // band id → messages, in memory only (never stored on the device)
   async componentDidMount() {
@@ -1490,6 +1538,123 @@ class Component extends DCLogic {
       .sort((a, b) => b.last - a.last);
   }
 
+  // when a slot ends, as a real moment: TIMES[0] starts 9 AM IST, each slot is 1h. Keys are "w<monday>|<day>|<slot>"
+  slotEnd(k) {
+    const [wk, day, t] = k.split("|");
+    if (!t || wk[0] !== "w") return null;
+    const m = +wk.slice(1), di = DAYS.findIndex(d => d[0] === day);
+    return new Date(Date.UTC(Math.floor(m / 10000), Math.floor(m / 100) % 100 - 1, m % 100 + di, 9 + TIMES.indexOf(t) + 1) - 330 * 60000);
+  }
+  // ended with a goal and nobody has said how it went. Old bookings without a goal never count
+  unclosed(k, rec) {
+    const end = rec && !rec.hold && rec.goal && !rec.outcome && this.slotEnd(k);
+    return !!end && end <= new Date();
+  }
+  // my unclosed slots, oldest first. Scans every booking, not just this week and next, so Sunday's slot still counts on Monday
+  openSlots() {
+    const me = this.state.user;
+    return Object.entries(this.state.bookings)
+      .filter(([k, rec]) => this.unclosed(k, rec) && (rec.by === me || (rec.with || []).includes(me)))
+      .map(([key, rec]) => ({ key, rec }))
+      .sort((a, b) => this.slotEnd(a.key) - this.slotEnd(b.key));
+  }
+  // what was left after my latest closed slot of this song: it pre-fills the next goal
+  leftoverFor(song, songId) {
+    const me = this.state.user, sk = this.songIdent({ song, songId }).key;
+    let best = null;
+    for (const [k, rec] of Object.entries(this.state.bookings)) {
+      if (!rec || rec.hold || !rec.outcome || (rec.by !== me && !(rec.with || []).includes(me)) || this.songIdent(rec).key !== sk) continue;
+      if (!best || this.slotEnd(k) > this.slotEnd(best[0])) best = [k, rec];
+    }
+    return (best && best[1].leftover) || "";
+  }
+  // a new song in the booking form: a goal the member hasn't typed follows that song's leftover
+  // (a close form showing for the old song goes away)
+  songPatch(patch) {
+    const p = { ...patch, gate: null, bookingErr: "" };
+    if (this.state.goalTouched) return p;
+    return { ...p, bookingGoal: notSong(patch.bookingSong) ? "" : this.leftoverFor(patch.bookingSong, patch.bookingSongId) };
+  }
+  // dropping an ended slot nobody wrapped up would dodge the rebooking check, so only that day's manager can
+  dropBlocked(k) {
+    if (!this.unclosed(k, this.state.bookings[k]) || this.managesDay(k.split("|")[1])) return false;
+    alert("This slot has ended. Say how it went (My slots → Wrap up) before dropping it.");
+    return true;
+  }
+
+  // records how an ended slot went; returns the closed record once saved
+  async closeSlot(key) {
+    const st = this.state, w = (st.wraps || {})[key] || {}, rec = st.bookings[key];
+    const fail = err => { this.setState({ wraps: { ...st.wraps, [key]: { ...w, err } } }); return false; };
+    if (!rec) return false;
+    if (!w.outcome) return fail("Pick done, partly or missed");
+    const left = (w.left || "").trim().slice(0, 200);
+    if (w.outcome !== "done" && !left) return fail("Say what's left");
+    const next = { ...rec, outcome: w.outcome, leftover: w.outcome === "done" ? null : left };
+    const wraps = { ...st.wraps }; delete wraps[key];
+    this.persist({ bookings: { ...st.bookings, [key]: next }, wraps });
+    if (this.db && this.db.serverMode) {
+      try { await this.db.closeSlot(key, next.outcome, next.leftover); } catch (e) { this.setState({ dbErr: String(e.message || e) }); this.pull(); return false; }
+    }
+    return next;
+  }
+
+  // the Done / Partly / Missed form for one slot: the Wrap up cards in My slots and the check in the booking form
+  wrapForm(key, after) {
+    const st = this.state, rec = st.bookings[key] || {}, w = (st.wraps || {})[key] || {};
+    const set = patch => this.setState({ wraps: { ...this.state.wraps, [key]: { ...((this.state.wraps || {})[key] || {}), ...patch, err: "" } } });
+    const [wk, day, t] = key.split("|"), m = +wk.slice(1);
+    const date = new Date(Math.floor(m / 10000), Math.floor(m / 100) % 100 - 1, m % 100 + DAYS.findIndex(d => d[0] === day));
+    return {
+      song: rec.song, goal: rec.goal,
+      when: date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + " · " + LABEL[t],
+      outcomes: [["done", "Done"], ["partly", "Partly"], ["missed", "Missed"]].map(([v, label]) =>
+        ({ label, onClick: () => set({ outcome: v }), class: w.outcome === v ? "chip-on" : "chip-off" })),
+      left: w.left || "", onLeft: e => set({ left: e.target.value }), needLeft: w.outcome !== "done",
+      err: w.err || "",
+      onSave: async () => { const done = await this.closeSlot(key); if (done && after) after(done); }
+    };
+  }
+
+  // reads this.state, not a render snapshot: the booking form's wrap-up check calls it again once the old slot is closed
+  async submitBooking() {
+    const st = this.state, me = st.user, b = st.booking; if (!b) return;
+    const k = this.key(b.week || 0, b.day, b.t);
+    if (!b.t || !this.freeFor(b.week || 0, b.day, b.origin).includes(b.t)) return;
+    const owner = (b.existing && b.owner) || me;
+    let song = st.bookingSong.trim().replace(/\s+/g, " ") || "practice session";
+    let songId = st.bookingSongId;
+    const goal = notSong(song) ? null : st.bookingGoal.trim().slice(0, 200) || null;
+    // new song bookings only: say what the slot is for, and close the last ended slot of this song first.
+    // Manager moves, swaps and edits are never held up
+    if (!b.existing && !notSong(song)) {
+      const sk = this.songIdent({ song, songId }).key;
+      const open = this.openSlots().find(o => this.songIdent(o.rec).key === sk);
+      if (open) return this.setState({ gate: open.key, bookingErr: "" });
+      if (!goal) return this.setState({ bookingErr: "Say what this slot is for" });
+    }
+    if (!songId && !notSong(song)) {
+      const known = st.songs.find(x => songKey(x.name) === songKey(song));
+      if (known) songId = known.id;
+      else if (this.db && this.db.serverMode) {
+        try { songId = await this.db.ensureSong(song, me); } catch (e) { this.setState({ dbErr: String(e.message || e) }); return; }
+      }
+    }
+    if (songId) { const s = this.state.songs.find(x => x.id === songId); if (s) song = s.name; }
+    const next = { ...this.state.bookings };
+    // an edit that keeps the song keeps how the slot went; a different song starts clean
+    const old = b.existing && b.origin ? next[b.origin] : null;
+    const same = !!old && this.songIdent(old).key === this.songIdent({ song, songId }).key;
+    const rec = { song, songId: songId || null, by: owner, with: st.bookingWith.filter(p => p !== owner),
+      goal, outcome: same ? old.outcome || null : null, leftover: same ? old.leftover || null : null };
+    const moved = b.existing && b.origin && b.origin !== k;
+    if (moved) next[b.origin] = null;
+    next[k] = rec;
+    this.setState({ booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "" });
+    // new slot first, then clear the old one, so a failed save never loses the booking
+    if ((await this.writeBooking(k, rec, next)) && moved) this.writeBooking(b.origin, null, next);
+  }
+
   record(week, day, t) {
     const st = this.state, k = this.key(week, day, t);
     if (k in st.bookings) return st.bookings[k];
@@ -1564,10 +1729,10 @@ class Component extends DCLogic {
           : (rec && rec.hold) ? (mgr ? () => { if (confirm("Release the hold on " + day + " " + LABEL[t] + "?")) this.writeBooking(key, null, { ...st.bookings, [key]: null }); } : null)
           : (rec && (mine || inTeam || mgr)) ? () => this.setState({
             booking: { week: st.week, day, t, label: day + " " + LABEL[t], existing: true, origin: key, owner: rec.by },
-            bookingSong: rec.song, bookingSongId: rec.songId || null, bookingWith: (rec.with || []).slice(), pickQuery: ""
+            bookingSong: rec.song, bookingSongId: rec.songId || null, bookingGoal: rec.goal || "", goalTouched: !!rec.goal, gate: null, bookingErr: "", bookingWith: (rec.with || []).slice(), pickQuery: ""
           }) : (!rec && me) ? () => this.setState({
             booking: { week: st.week, day, t, label: "Request", existing: false },
-            bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: ""
+            bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: ""
           }) : null
         };
       })
@@ -2062,6 +2227,17 @@ class Component extends DCLogic {
       })(),
       grid, myCount: mine.length,
       booking: !!st.booking, bookingSong: st.bookingSong,
+      bookingGoal: st.bookingGoal, showGoal: !!st.bookingSong.trim() && !notSong(st.bookingSong),
+      onBookingGoal: e => this.setState({ bookingGoal: e.target.value.slice(0, 200), goalTouched: !!e.target.value.trim(), bookingErr: "" }),
+      bookingErr: st.bookingErr, hasBookingErr: !!st.bookingErr,
+      // rebooking a song whose last slot isn't wrapped up: close it here, then carry on
+      gateOpen: !!st.gate,
+      gateWraps: st.gate && st.bookings[st.gate] ? [this.wrapForm(st.gate, closed => {
+        if (this.state.goalTouched) return this.setState({ gate: null }, () => this.submitBooking());
+        // the goal comes from what was left: let them see it before sending
+        this.setState({ gate: null, bookingGoal: closed.leftover || "", bookingErr: closed.leftover ? "Goal filled in from what was left. Check it, then send" : "Now say what this slot is for" });
+      })] : [],
+      wrapCards: this.openSlots().map(o => this.wrapForm(o.key)), hasWraps: this.openSlots().length > 0,
       bookingWhen: st.booking && st.booking.existing ? st.booking.label : "Request",
       bookingWhenColor: st.booking && st.booking.existing ? "#3d8dbd" : "#d1682e",
       bookingDay: st.booking ? st.booking.day : DAYS[0][0],
@@ -2086,7 +2262,7 @@ class Component extends DCLogic {
         const day = st.week === 0 ? DAYS[Math.max(todayIdx, 0)][0] : DAYS[0][0];
         this.setState({
           booking: { week: st.week, day, t: this.freeFor(st.week, day)[0], label: "Request", existing: false },
-          bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: ""
+          bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: ""
         });
       },
       week: st.week,
@@ -2100,7 +2276,7 @@ class Component extends DCLogic {
       bookingCanMove: !!(st.booking && st.booking.existing && this.managesDay(st.booking.day)),
       startMove: () => {
         const b = st.booking; if (!b) return;
-        this.setState({ booking: null, bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: "", tab: "jam", week: b.week || 0,
+        this.setState({ booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", tab: "jam", week: b.week || 0,
           moveFrom: { week: b.week || 0, day: b.day, t: b.t, key: b.origin || this.key(b.week || 0, b.day, b.t) } });
       },
       isMoving: !!st.moveFrom,
@@ -2139,7 +2315,7 @@ class Component extends DCLogic {
       myClusters: this.songClusters().filter(c => c.members.includes(me)).map(c => ({
         song: c.song,
         roster: c.members.filter(m => m !== me).join(", "),
-        onPick: () => this.setState({ bookingSong: c.song, bookingSongId: c.id || null, bookingWith: c.members.filter(m => m !== me) })
+        onPick: () => this.setState(this.songPatch({ bookingSong: c.song, bookingSongId: c.id || null, bookingWith: c.members.filter(m => m !== me) }))
       })),
       hasClusters: this.songClusters().some(c => c.members.includes(me)),
       ...(() => {
@@ -2150,9 +2326,9 @@ class Component extends DCLogic {
           .slice(0, 6)
           .map(x => ({ name: x.name, onPick: () => {
             const c = this.songClusters().find(c => c.id === x.id && c.members.includes(me));
-            this.setState(c
+            this.setState(this.songPatch(c
               ? { bookingSong: x.name, bookingSongId: x.id, bookingWith: c.members.filter(m => m !== me) }
-              : { bookingSong: x.name, bookingSongId: x.id });
+              : { bookingSong: x.name, bookingSongId: x.id }));
           } }));
         return { songSuggestions: list, hasSongSuggestions: list.length > 0,
           songIsNew: !!(q && !notSong(st.bookingSong) && st.songs.length && !st.bookingSongId && !st.songs.some(x => songKey(x.name) === q)) };
@@ -2162,41 +2338,18 @@ class Component extends DCLogic {
         const known = st.songs.find(x => songKey(x.name) === songKey(v));
         const match = this.songClusters().find(c => (known ? c.id === known.id : c.key === songKey(v)) && c.members.includes(me));
         if (match) {
-          this.setState({ bookingSong: v, bookingSongId: known ? known.id : null, bookingWith: match.members.filter(m => m !== me) });
+          this.setState(this.songPatch({ bookingSong: v, bookingSongId: known ? known.id : null, bookingWith: match.members.filter(m => m !== me) }));
         } else {
-          this.setState({ bookingSong: v, bookingSongId: known ? known.id : null });
+          this.setState(this.songPatch({ bookingSong: v, bookingSongId: known ? known.id : null }));
         }
       },
-      confirmBooking: async () => {
-        const b = st.booking; if (!b) return;
-        const k = this.key(b.week || 0, b.day, b.t);
-        if (!b.t || !this.freeFor(b.week || 0, b.day, b.origin).includes(b.t)) return;
-        const owner = (b.existing && b.owner) || me;
-        let song = st.bookingSong.trim().replace(/\s+/g, " ") || "practice session";
-        let songId = st.bookingSongId;
-        if (!songId && !notSong(song)) {
-          const known = st.songs.find(x => songKey(x.name) === songKey(song));
-          if (known) songId = known.id;
-          else if (this.db && this.db.serverMode) {
-            try { songId = await this.db.ensureSong(song, me); } catch (e) { this.setState({ dbErr: String(e.message || e) }); return; }
-          }
-        }
-        if (songId) { const s = this.state.songs.find(x => x.id === songId); if (s) song = s.name; }
-        const next = { ...this.state.bookings };
-        const rec = { song, songId: songId || null, by: owner, with: st.bookingWith.filter(p => p !== owner) };
-        const moved = b.existing && b.origin && b.origin !== k;
-        if (moved) next[b.origin] = null;
-        next[k] = rec;
-        this.setState({ booking: null, bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: "" });
-        // new slot first, then clear the old one, so a failed save never loses the booking
-        if ((await this.writeBooking(k, rec, next)) && moved) this.writeBooking(b.origin, null, next);
-      },
+      confirmBooking: () => this.submitBooking(),
       dropBooking: () => {
         const b = st.booking; if (!b) return;
-        if (!confirm("Delete this slot? This can't be undone.")) return;
         const k = b.origin || this.key(b.week || 0, b.day, b.t);
+        if (this.dropBlocked(k) || !confirm("Delete this slot? This can't be undone.")) return;
         this.writeBooking(k, null, { ...st.bookings, [k]: null });
-        this.setState({ booking: null, bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: "" });
+        this.setState({ booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "" });
       },
       msgOpen: !!st.msg, msgWhen: st.msg ? st.msg.when : "", msgTo: st.msg ? st.msg.to : "",
       msgText: st.msgText || "", onMsgText: e => this.setState({ msgText: e.target.value, msgNote: "" }),
@@ -2240,7 +2393,7 @@ class Component extends DCLogic {
         try { this.setState({ pushState: await this.db.enablePush(me), pushBusy: false }); }
         catch (e) { this.setState({ pushBusy: false, pushErr: "Couldn't turn on notifications: " + (e.message || e) }); }
       },
-      cancelBooking: () => this.setState({ booking: null, bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: "" }),
+      cancelBooking: () => this.setState({ booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "" }),
       query: st.query, onQuery: e => this.setState({ query: e.target.value }),
       teamFilters: ["All", "Core", "Tech"].map(label => {
         const on = st.team === label;
@@ -2267,12 +2420,12 @@ class Component extends DCLogic {
       },
       mySlots: mine.map(({ key, week, day, t, rec }) => {
         const when = (week ? "Next week · " : "") + day + " · " + LABEL[t];
-        return { song: rec.song, when: when + ((rec.with && rec.with.length) ? " · with " + rec.with.join(", ") : " · solo"),
+        return { song: rec.song, goal: rec.goal || "", when: when + ((rec.with && rec.with.length) ? " · with " + rec.with.join(", ") : " · solo"),
           onEdit: () => this.setState({
             booking: { week, day, t, label: when, existing: true, origin: key, owner: rec.by },
-            bookingSong: rec.song, bookingSongId: rec.songId || null, bookingWith: (rec.with || []).slice(), pickQuery: ""
+            bookingSong: rec.song, bookingSongId: rec.songId || null, bookingGoal: rec.goal || "", goalTouched: !!rec.goal, gate: null, bookingErr: "", bookingWith: (rec.with || []).slice(), pickQuery: ""
           }),
-          onDrop: () => { if (confirm("Delete this slot?")) this.writeBooking(key, null, { ...st.bookings, [key]: null }); } };
+          onDrop: () => { if (!this.dropBlocked(key) && confirm("Delete this slot?")) this.writeBooking(key, null, { ...st.bookings, [key]: null }); } };
       }),
       noMySlots: mine.length === 0,
       myTeam: (ROSTER.find(r => r[0] === me) || [])[3] || "—",
@@ -2366,16 +2519,16 @@ class Component extends DCLogic {
             onRelease: () => { if (confirm("Release the hold on " + day + " " + LABEL[t] + "?")) this.writeBooking(k, null, { ...st.bookings, [k]: null }); } };
           if (!rec) return { ...base, booked: false, free: true,
             onHold: () => this.setState({ hold: { key: k, when: day + " · " + LABEL[t] }, holdReason: "" }),
-            onBook: () => this.setState({ booking: { week: w, day, t, label: "Request", existing: false }, bookingSong: "", bookingSongId: null, bookingWith: [], pickQuery: "" }) };
+            onBook: () => this.setState({ booking: { week: w, day, t, label: "Request", existing: false }, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "" }) };
           booked++;
           if (!notSong(rec.song)) (at[songKey(rec.song)] = at[songKey(rec.song)] || { name: rec.song, idx: [] }).idx.push(TIMES.indexOf(t));
-          return { ...base, booked: true, free: false, song: rec.song,
+          return { ...base, booked: true, free: false, song: rec.song, goal: rec.goal || "",
             people: (rec.by || "unclaimed") + ((rec.with || []).length ? " + " + rec.with.join(", ") : " · solo"),
             canMessage: [rec.by].concat(rec.with || []).some(n => n && n !== me),
             onMessage: () => this.setState({ msg: { key: k, when: day + " · " + LABEL[t] + " · " + rec.song,
               to: [rec.by].concat(rec.with || []).filter(n => n && n !== me).join(", ") }, msgText: "", msgNote: "", msgSent: false }),
             onEdit: () => this.setState({ booking: { week: w, day, t, label: day + " " + LABEL[t], existing: true, origin: k, owner: rec.by },
-              bookingSong: rec.song, bookingSongId: rec.songId || null, bookingWith: (rec.with || []).slice(), pickQuery: "" }),
+              bookingSong: rec.song, bookingSongId: rec.songId || null, bookingGoal: rec.goal || "", goalTouched: !!rec.goal, gate: null, bookingErr: "", bookingWith: (rec.with || []).slice(), pickQuery: "" }),
             onMove: () => this.setState({ tab: "jam", week: w, moveFrom: { week: w, day, t, key: k } }),
             onDrop: () => { if (confirm("Delete " + (rec.by || "this") + "'s slot (" + rec.song + ")?")) this.writeBooking(k, null, { ...st.bookings, [k]: null }); } };
         });

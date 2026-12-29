@@ -170,7 +170,7 @@ module.exports = async (req, res) => {
     const timeFmt = start.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
     const when = `${b.day}, ${timeFmt} (in ${mins} min)`;
     const subject = `Music Club: your jam slot starts at ${timeFmt}`;
-    const text = `Your jam room slot is coming up.\n\nSong: ${b.song}\nWhen: ${when}\nWho: ${names.join(", ")}\n\nSee you there!`;
+    const text = `Your jam room slot is coming up.\n\nSong: ${b.song}\n${b.goal ? `Goal: ${b.goal}\n` : ""}When: ${when}\nWho: ${names.join(", ")}\n\nSee you there!`;
     const html = `
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -186,6 +186,7 @@ module.exports = async (req, res) => {
   <tr><td style="padding:36px">
     <h2 style="margin:0 0 20px;font-size:20px;color:#f3f1ec;font-weight:700">${esc(b.song)}</h2>
     <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#f3f1ec">
+      ${b.goal ? `<tr><td style="padding:8px 12px 8px 0;color:rgba(243,241,236,.5);white-space:nowrap;vertical-align:top">Goal</td><td style="padding:8px 0">${esc(b.goal)}</td></tr>` : ""}
       <tr><td style="padding:8px 12px 8px 0;color:rgba(243,241,236,.5);white-space:nowrap;vertical-align:top">When</td><td style="padding:8px 0;font-weight:600">${esc(when)}</td></tr>
       <tr><td style="padding:8px 12px 8px 0;color:rgba(243,241,236,.5);white-space:nowrap;vertical-align:top">Who</td><td style="padding:8px 0">${esc(names.join(", "))}</td></tr>
     </table>
@@ -208,9 +209,25 @@ module.exports = async (req, res) => {
         attachments: [{ filename: "logo.png", path: path.join(__dirname, "..", "assets", "logo.png"), cid: "mclogo" }]
       });
       await sb.from("bookings").update({ notified: true }).match({ week: b.week, day: b.day, slot: b.slot });
-      await pushTo(sb, names, { title: `Jam slot in ${mins} min`, body: `${b.song} · ${timeFmt}`, tag: `slot-${b.week}-${b.day}-${b.slot}` });
+      await pushTo(sb, names, { title: `Jam slot in ${mins} min`, body: `${b.song} · ${timeFmt}` + (b.goal ? ` · goal: ${b.goal}` : ""), tag: `slot-${b.week}-${b.day}-${b.slot}` });
       slotsSent++;
     } catch (e) { console.error("Slot notify error:", b.week, b.day, b.slot, e.message); }
+  }
+
+  // after a slot: ask the people in it how it went, once, 0 to 3 hours after it ends. Push only, no email.
+  // Errors only mean supabase-goals.sql isn't run yet
+  let wrapsSent = 0;
+  const { data: ended, error: wrapErr } = await sb.from("bookings").select("*").eq("wrap_notified", false).gte("week", minWeek);
+  if (wrapErr) console.error("Wrap query error:", wrapErr.message);
+  for (const b of ended || []) {
+    if (b.hold || !b.goal || b.outcome || b.wrap_notified) continue;
+    const sinceEnd = (now.getTime() - slotStart(b.week, b.day, b.slot).getTime()) / 60000 - 60; // minutes; slots are 1h
+    if (!(sinceEnd >= 0 && sinceEnd <= 180)) continue;
+    try {
+      await pushTo(sb, [b.booked_by, ...(b.players || [])], { title: "How did the slot go?", body: `${b.song} · goal: ${b.goal}`, tag: `wrap-${b.week}-${b.day}-${b.slot}` });
+      await sb.from("bookings").update({ wrap_notified: true }).match({ week: b.week, day: b.day, slot: b.slot });
+      wrapsSent++;
+    } catch (e) { console.error("Wrap notify error:", b.week, b.day, b.slot, e.message); }
   }
 
   // permanently delete minutes older than 4 months
@@ -223,7 +240,7 @@ module.exports = async (req, res) => {
     purged = (data || []).length;
   } catch (e) { console.error("Minutes purge error:", e.message); }
 
-  res.status(200).json({ checked: (events || []).length, sent, slotsSent, purged });
+  res.status(200).json({ checked: (events || []).length, sent, slotsSent, wrapsSent, purged });
 };
 
 Object.assign(module.exports, { dayLabel });

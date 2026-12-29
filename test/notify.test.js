@@ -1,5 +1,5 @@
 // Security tests for the email endpoints, with Supabase and SMTP faked out.
-const { test, describe, beforeEach } = require("node:test");
+const { test, describe, beforeEach, mock } = require("node:test");
 const assert = require("node:assert/strict");
 
 process.env.SUPABASE_URL = "https://fake.supabase.test";
@@ -14,10 +14,11 @@ const MEMBERS = [
   { name: "Alice", email: "alice@student.nitw.ac.in" },
   { name: "Bob", email: "bob@student.nitw.ac.in" },
 ];
-let tables, sent;
+let tables, sent, log; // log: pushes and row updates, in the order they happened
 function query(rows) {
   const q = { then: (ok, err) => Promise.resolve({ data: rows, error: null }).then(ok, err) };
-  for (const m of ["select", "gte", "lt", "in", "match", "update", "delete"]) q[m] = () => q;
+  for (const m of ["select", "gte", "lt", "in", "match", "delete"]) q[m] = () => q;
+  q.update = patch => ({ ...q, match: where => { log.push({ update: patch, where }); return q; }, eq: (col, v) => { log.push({ update: patch, where: { [col]: v } }); return q; } });
   q.eq = (col, v) => query(rows.filter(r => !(col in r) || r[col] === v)); // filters on columns the fake rows have
   q.ilike = (col, v) => query(rows.filter(r => String(r[col]).toLowerCase() === String(v).toLowerCase()));
   q.maybeSingle = async () => ({ data: rows[0] || null });
@@ -29,6 +30,8 @@ require("@supabase/supabase-js").createClient = () => ({
   rpc: () => query([]),
 });
 require("nodemailer").createTransport = () => ({ sendMail: async m => { sent.push(m); } });
+// pushes are logged, not sent; 0 = "nobody's phone got it", same as running without VAPID keys
+require("../api/_push").pushTo = async (sb, names, payload) => { log.push({ push: payload, names }); return 0; };
 
 const notifyNewEvent = require("../api/notify-new-event");
 const notifyEvents = require("../api/notify-events");
@@ -48,7 +51,7 @@ async function call(handler, { method = "POST", body = {}, headers = {} } = {}) 
 }
 
 const XSS = '<img src=x onerror="alert(1)">';
-beforeEach(() => { tables = { members: MEMBERS }; sent = []; });
+beforeEach(() => { tables = { members: MEMBERS }; sent = []; log = []; });
 
 describe("notify-new-event", () => {
   const ev = { title: XSS, description: "<script>steal()</script>", event_date: "2026-12-10", event_time: "18:00", all_members: true };
@@ -122,6 +125,51 @@ describe("notify-events (reminder cron)", () => {
     assert.ok(!sent[0].html.includes("<img src=x"));
     assert.ok(!sent[0].html.includes("<script>x"));
   });
+});
+
+describe("notify-events: slot goals", () => {
+  // Monday 28 Dec 2026, 5:30 PM IST. Slots that day: "6-7" starts in 30 min, "4-5" ended 30 min ago
+  const at = fn => async () => {
+    mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-28T12:00:00Z") });
+    try { await fn(); } finally { mock.timers.reset(); }
+  };
+  const slot = (s, extra) => ({ week: 20261228, day: "Monday", slot: s, song: "Tum Hi Ho", booked_by: "Alice", players: ["Bob"],
+    hold: false, notified: true, goal: "full run at tempo", outcome: null, wrap_notified: false, ...extra });
+
+  test("the goal is in the 1-hour reminder, escaped in the HTML", at(async () => {
+    tables.bookings = [slot("6-7", { notified: false, goal: XSS })];
+    const r = await call(notifyEvents, { method: "GET" });
+    assert.equal(r.body.slotsSent, 1);
+    assert.ok(!sent[0].html.includes("<img src=x"), "goal not escaped");
+    assert.ok(sent[0].html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"));
+    assert.match(sent[0].text, /Goal: <img/, "plain-text part carries the goal");
+    assert.match(log.find(x => x.push).push.body, /goal: /);
+  }));
+
+  test("asks how it went only for ended, unclosed slots with a goal, within 3 hours", at(async () => {
+    tables.bookings = [
+      slot("4-5"),                            // ended 30 min ago: ask
+      slot("5-6"),                            // still running
+      slot("3-4", { hold: true }),            // a manager's hold
+      slot("2-3", { goal: null }),            // booked before goals existed
+      slot("1-2", { outcome: "partly" }),     // already wrapped up
+      slot("12-1"),                           // ended 4.5 hours ago
+      slot("11-12", { wrap_notified: true }), // already asked
+    ];
+    const r = await call(notifyEvents, { method: "GET" });
+    assert.equal(r.body.wrapsSent, 1);
+    const pushes = log.filter(x => x.push && x.push.tag.startsWith("wrap-"));
+    assert.deepEqual(pushes.map(x => x.push.tag), ["wrap-20261228-Monday-4-5"]);
+    assert.equal(pushes[0].push.title, "How did the slot go?");
+    assert.equal(pushes[0].push.body, "Tum Hi Ho · goal: full run at tempo");
+    assert.deepEqual(pushes[0].names, ["Alice", "Bob"]);
+    assert.equal(sent.length, 0, "push only, no email");
+    // the flag goes on after the push, so a crash in between asks again rather than never
+    const flag = log.findIndex(x => x.update && x.update.wrap_notified);
+    assert.ok(flag > log.indexOf(pushes[0]), "flag set after sending");
+    assert.deepEqual(log[flag].where, { week: 20261228, day: "Monday", slot: "4-5" });
+    assert.equal(log.filter(x => x.update && x.update.wrap_notified).length, 1);
+  }));
 });
 
 describe("band-call (ring the band)", () => {

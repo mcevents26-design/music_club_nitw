@@ -8,8 +8,9 @@ Live at **https://music-club-nitw.vercel.app**
 
 - **Public site**: home, gallery, announcements.
 - **Member portal** (`/portal`): sign in with an `@student.nitw.ac.in` account, book jam-room slots, see the club roster, post minutes of meetings, create events with auto-generated Google Meet links, and see their own MC Recap '26 slides.
+- **Slot goals**: every song booking says what the slot is for. Afterwards someone in it records done, partly or missed and what's left, which becomes the next goal for that song. A song can't be rebooked until its last ended slot is wrapped up.
 - **Band chats**: one private chat per song for the people playing it, with @-tags, voice calls (whole band or one bandmate) and message deletion. Messages are encrypted at rest; chats are removed after 4 weeks without a booked slot.
-- **Notifications**: branded emails and phone push for new events, band calls, missed calls and @-tags, 1-day and 15-minute event reminders, jam-slot reminders 1 hour ahead, a daily "today's slots" digest, and direct messages from slot managers.
+- **Notifications**: branded emails and phone push for new events, band calls, missed calls and @-tags, 1-day and 15-minute event reminders, jam-slot reminders 1 hour ahead (with the slot's goal), a "how did the slot go?" push after each slot with a goal, a daily "today's slots" digest, and direct messages from slot managers.
 - **Installable** as a PWA, with a service worker for offline assets and push.
 
 ## Tech stack
@@ -173,7 +174,7 @@ The sign-in flow, slot-time encoding, service-worker caching and known limitatio
 | `/api/band-chat` | GET / POST | band member JWT | Read, send and delete band chat messages (encrypted at rest); delete a whole chat |
 | `/api/band-call` | POST | band member JWT | Ring the band or one bandmate, missed-call and @-tag notifications |
 | `/api/recap` | GET | member JWT | The caller's own MC Recap '26 slides |
-| `/api/notify-events` | GET | – | Send due reminders, purge minutes > 4 months old. Pinged every 15 min. |
+| `/api/notify-events` | GET | – | Send due reminders and "how did the slot go?" pushes, purge minutes > 4 months old. Pinged every 15 min. |
 | `/api/todays-slots` | GET | `CRON_SECRET` | Morning digest to every member (Vercel cron, 07:00 IST) |
 
 `api/_push.js` (web push), `api/_chatkey.js` (chat encryption) and `api/_slots.js` (jam slot times) are shared helpers; the underscore stops Vercel exposing them.
@@ -219,7 +220,7 @@ npm test             # node:test
 | File | Covers |
 |---|---|
 | `test/api.test.js` | OTP sign/verify round-trip and tampering (wrong code, wrong email, expired, forged expiry, malformed tokens); institute-email gating; auth checks on every protected endpoint; cron secret enforcement; date validation and hour rollover; jam-slot time mapping; HTML escaping in emails; push being a safe no-op without keys |
-| `test/notify.test.js` | Email endpoints run end-to-end against fake Supabase and SMTP: forged, missing and non-member tokens are refused; HTML in event titles and descriptions is escaped; outside addresses can't be mailed; the event lead can't be spoofed |
+| `test/notify.test.js` | Email endpoints run end-to-end against fake Supabase and SMTP: forged, missing and non-member tokens are refused; HTML in event titles, descriptions and slot goals is escaped; outside addresses can't be mailed; the event lead can't be spoofed; the after-slot push skips holds, goal-less, closed, running and stale slots and is flagged only after it's sent |
 | `test/slots.test.js` | Jam slot times: every slot code, IST to UTC, midnight slots rolling into the next day |
 | `test/chatkey.test.js` | Chat encryption round trip, plain-text passthrough, tamper detection |
 | `test/site.test.js` | `vercel.json` routes and crons point at real files; manifest and service-worker precache entries exist; every local `src`/`href` in every page resolves (catches broken asset links before deploy) |

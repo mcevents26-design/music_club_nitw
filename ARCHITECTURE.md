@@ -84,6 +84,10 @@ erDiagram
     text[] players
     bool notified
     bool hold "manager hold, not a jam"
+    text goal "what the slot is for, max 200"
+    text outcome "done | partly | missed"
+    text leftover "what's still to do, max 200"
+    bool wrap_notified "after-slot push sent"
   }
   minutes {
     bigint id PK
@@ -182,11 +186,20 @@ sequenceDiagram
   NE-->>U: email (BCC) + push to invitees
 ```
 
+### Slot goals
+
+A song booking carries a `goal`. Once the slot has ended, anyone in it (booker or player) or that day's manager records an `outcome` and, unless it's `done`, the `leftover`. The leftover pre-fills the goal of the member's next booking of that song.
+
+- **Closing** goes through the `close_slot` function (`supabase-goals.sql`), not a plain update: players can't update a booking they didn't make, and the function checks who is asking, that the slot has ended (same hour rule as `api/_slots.js`) and that the outcome is valid.
+- **Rebook gate**: a new booking of a song is held until the member's last ended slot of it is closed. The booking form shows the close form and carries on. The portal scans every booking for this, not just this week and next, so Sunday's slot still counts on Monday. Manager moves, swaps and edits are never gated, and a member can't drop an ended, unclosed slot (that would dodge the gate). The day's manager can.
+- **Writes**: `saveBooking` always writes `goal`, `outcome` and `leftover` (null when absent). It's an upsert, so a left-out column would keep the old row's value and a swap would leave a goal on the wrong song.
+- Goals live on `bookings`, not `bands`, because band rows are pruned after 28 days. Bookings from before goals have none and are never prompted or gated.
+
 ### Scheduled jobs
 
 | Job | Trigger | Does |
 |---|---|---|
-| `notify-events` | GitHub Actions, every 15 min | Event reminders at ≤ 24 h and ≤ 15 min, jam-slot reminders at ≤ 60 min, deletes minutes older than 4 months. `notified*` flags make it idempotent, so a late or duplicate ping never double-sends. |
+| `notify-events` | GitHub Actions, every 15 min | Event reminders at ≤ 24 h and ≤ 15 min, jam-slot reminders at ≤ 60 min (with the goal), a "How did the slot go?" push 0–3 h after a slot with a goal ends and nobody has closed it (`wrap_notified`), deletes minutes older than 4 months. `notified*` flags make it idempotent, so a late or duplicate ping never double-sends. |
 | `todays-slots` | Vercel cron `30 1 * * *` (07:00 IST) | One personal digest email per member, plus push for anyone playing today. Refuses to run without `CRON_SECRET`. |
 
 The 15-minute job runs on GitHub Actions because Vercel's Hobby plan only allows daily crons. GitHub can delay scheduled runs by a few minutes. The time windows in `notify-events` are wide enough that this doesn't matter.

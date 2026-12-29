@@ -147,7 +147,8 @@ export async function load() {
       w = mon.getFullYear() * 10000 + (mon.getMonth() + 1) * 100 + mon.getDate();
     }
     const key = (w ? "w" + w + "|" : "") + b.day + "|" + b.slot;
-    bookingMap[key] = { song: b.song, songId: b.song_id || null, by: b.booked_by, with: b.players || [], ...(b.hold ? { hold: true } : {}) };
+    bookingMap[key] = { song: b.song, songId: b.song_id || null, by: b.booked_by, with: b.players || [], ...(b.hold ? { hold: true } : {}),
+      goal: b.goal || null, outcome: b.outcome || null, leftover: b.leftover || null };
   }
 
   const profileMap = {};
@@ -187,8 +188,11 @@ export async function saveBooking(key, rec) {
     const { error } = await c.from("bookings").delete().match({ week, day, slot });
     if (error) throw error;
   } else {
-    // notified resets so a moved or swapped slot gets its 1-hour reminder at the new time
-    const row = { week, day, slot, song: rec.song, booked_by: rec.by, players: rec.with || [], notified: false };
+    // notified resets so a moved or swapped slot gets its 1-hour reminder at the new time.
+    // goal, outcome and leftover are always written (null when absent): this is an upsert, so a left-out column
+    // would keep the old row's value and a swap would leave one song's goal on the other (needs supabase-goals.sql)
+    const row = { week, day, slot, song: rec.song, booked_by: rec.by, players: rec.with || [], notified: false,
+      goal: rec.goal || null, outcome: rec.outcome || null, leftover: rec.leftover || null, wrap_notified: false };
     if (songsEnabled) row.song_id = rec.songId || null;
     if (rec.hold) row.hold = true; // needs supabase-holds.sql
     const { error } = await c.from("bookings")
@@ -196,6 +200,21 @@ export async function saveBooking(key, rec) {
               { onConflict: "week,day,slot" });
     if (error) throw error;
   }
+}
+
+// Records how an ended slot went: outcome "done" | "partly" | "missed", leftover = what's still to do.
+// The database checks it's your slot (booker, player or that day's manager) and that it has ended.
+export async function closeSlot(key, outcome, leftover) {
+  const left = outcome === "done" ? null : (leftover || "").trim() || null;
+  if (!serverMode) {
+    const all = localState().bookings || {};
+    if (all[key]) saveLocal({ bookings: { ...all, [key]: { ...all[key], outcome, leftover: left } } });
+    return;
+  }
+  const c = await client();
+  const { week, day, slot } = parseKey(key);
+  const { error } = await c.rpc("close_slot", { w: week, d: day, s: slot, result: outcome, remaining: left });
+  if (error) throw error;
 }
 
 // Returns the id of the song with this name, creating it if it's new.

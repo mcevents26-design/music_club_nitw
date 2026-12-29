@@ -173,6 +173,10 @@ Run once in the SQL Editor (tracks which slots already got their reminder):
 alter table bookings add column if not exists notified boolean not null default false;
 ```
 
+## Slot goals
+
+Run `supabase-goals.sql` once in the SQL Editor. It adds `goal`, `outcome`, `leftover` and `wrap_notified` to `bookings` and the `close_slot` function members use to say how a slot went. Run it **before** deploying the portal version that has slot goals: that version writes these columns on every booking, so saving a booking fails until they exist.
+
 ## Google Meet links on events
 
 Run once in the SQL Editor:
