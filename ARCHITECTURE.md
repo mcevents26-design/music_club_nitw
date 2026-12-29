@@ -118,6 +118,13 @@ erDiagram
     text member_name
     jsonb sub
   }
+  no_shows {
+    int week PK
+    text day PK
+    text slot PK
+    text marked_by "that day's manager"
+    timestamptz created_at
+  }
 ```
 
 ### Slot codes
@@ -194,6 +201,32 @@ A song booking carries a `goal`. Once the slot has ended, anyone in it (booker o
 - **Rebook gate**: a new booking of a song is held until the member's last ended slot of it is closed. The booking form shows the close form and carries on. The portal scans every booking for this, not just this week and next, so Sunday's slot still counts on Monday. Manager moves, swaps and edits are never gated, and a member can't drop an ended, unclosed slot (that would dodge the gate). The day's manager can.
 - **Writes**: `saveBooking` always writes `goal`, `outcome` and `leftover` (null when absent). It's an upsert, so a left-out column would keep the old row's value and a swap would leave a goal on the wrong song.
 - Goals live on `bookings`, not `bands`, because band rows are pruned after 28 days. Bookings from before goals have none and are never prompted or gated.
+
+### Progress page and slot tracking
+
+**Why:** day managers need to see whether jam slots are being used well and nudge people early, without turning honest wrap-ups into a punishment. If marking "missed" got people flagged, everyone would mark Done.
+
+**Who sees what.** Every member gets a Progress tab: goal history (date, goal, outcome, what's left) for the songs they play in. There are no flags, counts or no-show marks. Day managers and the tracker admin (`TRACKER_ADMIN` in the portal, the same name in `is_slot_tracker()` in SQL) see every song and every day, plus **Needs attention** at the top. There are no scores, percentages, rankings or leaderboard.
+
+**Flags** (`slotFlags()` in the portal, covered by `test/progress.test.js`). They look only at slots that ended in the last 4 weeks and ignore holds. Each flag lists the exact slots behind it.
+
+| Flag | When | Against |
+|---|---|---|
+| Not wrapped up | 2+ slots with a goal ended 24 h+ ago and nobody closed them | the booker |
+| No-show | 1+ slot that day's manager marked "Didn't turn up" (any booking that isn't a hold) | the booker |
+| Needs help | the song's last 3 closed slots were all partly or missed | the song, not a person |
+
+One partly or missed slot is never a flag. A slot marked no-show counts only as a no-show, never also as not wrapped up. Practice and personal slots and bookings without a goal count only for no-shows.
+
+**No-shows.** There is no member check-in. That day's manager marks an ended slot "Didn't turn up" (My day, which has a Last week view so Sunday can be marked on Monday, or the Progress history) and can undo it. An unmarked slot is unknown and is never shown as attended. Marks live in their own `no_shows` table, not on `bookings`, because every member can read `bookings`. RLS lets only trackers read it, and writes go only through `mark_no_show` / `unmark_no_show`, which check that the caller manages that day, the booking exists, isn't a hold and has ended. `no_shows` is deliberately **not** in the realtime publication: realtime doesn't apply RLS to DELETE events, so an undo would reach every subscribed member. The portal reloads marks when Progress or My day opens and after each mark or undo.
+
+**Ended slots are locked** (`lock_ended_booking` trigger). Once a slot has ended, only that day's manager can drop it or change its hour, song, booker or goal. This stops a booker erasing their own no-show or dodging "not wrapped up" by dropping the slot or clearing its goal. Players, outcome and leftover can still change, so `close_slot` keeps working for the booker and players. Server jobs and the SQL Editor (no signed-in member) pass. The portal hides Edit and Drop on ended slots for everyone but that day's manager.
+
+**A mark belongs to one booking** (`clear_no_show` trigger). Dropping the booking, moving it, changing its booker, or a member renaming its song clears the mark. A swap rewrites both hours, so both marks go. Song merges run from the SQL Editor keep their marks.
+
+**Messages are never automatic.** Message on a flagged slot opens the existing slot message box with editable text, and only that day's manager can send it (`api/slot-message.js` checks). It goes to everyone on that slot, so the text is about the slot, not one person.
+
+Not built: scores or penalties, member check-in, and automatic messages.
 
 ### Scheduled jobs
 
