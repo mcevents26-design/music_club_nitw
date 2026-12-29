@@ -183,6 +183,21 @@ Run `supabase-no-shows.sql` once in the SQL Editor, after `supabase-goals.sql`. 
 
 If the tracker admin changes, edit the name in `is_slot_tracker()` here and `TRACKER_ADMIN` in "Member Portal.dc.html".
 
+## Review tab: GenSecs
+
+Run `supabase-reviews.sql` once in the SQL Editor, after `supabase-no-shows.sql`. It adds the `reviewers` table (who sees the Review tab, currently Niyati and Jaeden), the `reviews` table (readable only by reviewers) and `is_reviewer()`. It also lets reviewers see no-show marks and every song on Progress. If it stops with a foreign key error, a name in the `insert into reviewers` line doesn't match `members.name` exactly: fix the name and run it again. Until it has run, nobody sees the Review tab.
+
+When the GenSecs change:
+
+```sql
+delete from reviewers where name = 'Old GenSec';
+insert into reviewers (name) values ('New GenSec');  -- exactly as in members.name
+```
+
+Don't add `reviews` to realtime: it would leak undo events to members. If you ever run `supabase-no-shows.sql` again, run `supabase-reviews.sql` again after it, or reviewers lose the no-show marks.
+
+**New tables need a grant.** Since 30 October 2026, Supabase gives new tables no API access by default, so every new `create table` also needs `grant select, ... on <table> to authenticated` (and `service_role` if an `api/` function reads it).
+
 ## Google Meet links on events
 
 Run once in the SQL Editor:

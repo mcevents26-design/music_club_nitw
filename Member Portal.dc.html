@@ -266,6 +266,7 @@
       <button onClick="{{ goMine }}" class="tab {{ mineTabClass }}">My slots</button>
       <button onClick="{{ goSongs }}" class="tab {{ songsTabClass }}">My songs</button>
       <button onClick="{{ goProgress }}" class="tab {{ progressTabClass }}">Progress</button>
+      <sc-if value="{{ canReview }}" hint-placeholder-val="{{ false }}"><button onClick="{{ goReview }}" class="tab {{ reviewTabClass }}">Review</button></sc-if>
       <button onClick="{{ goChat }}" class="tab {{ chatTabClass }}">Band chats</button>
       <sc-if value="{{ managedDay }}" hint-placeholder-val="{{ false }}"><button onClick="{{ goDay }}" class="tab {{ dayTabClass }}">My day</button></sc-if>
       <button onClick="{{ goJam }}" class="tab {{ jamTabClass }}">Jam room</button>
@@ -605,6 +606,16 @@
         </sc-for>
       </div>
     </div>
+  </section>
+  </sc-if>
+
+  <sc-if value="{{ onReview }}" hint-placeholder-val="{{ false }}">
+  <section style="padding:32px 28px 56px;display:flex;flex-direction:column;gap:24px;max-width:860px">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <h2 style="margin:0;font-family:'Archivo Black',sans-serif;font-size:30px;letter-spacing:-.015em">Review</h2>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:rgba(243,241,236,.45)">only GenSecs see this tab</span>
+    </div>
+    <div style="padding:20px;border:1px solid rgba(243,241,236,.12);background:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(243,241,236,.4)">reviews saved so far: {{ reviewCount }} · overview and flags come next</div>
   </section>
   </sc-if>
 
@@ -1336,7 +1347,7 @@ const KEY = "mc-portal-v1";
 const split = s => (s || "").split(",").map(x => x.trim()).filter(Boolean);
 
 class Component extends DCLogic {
-  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [], noShows: {}, progOpen: null };
+  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [], noShows: {}, progOpen: null, reviewer: null, reviews: [] };
 
   chatCache = {}; // band id → messages, in memory only (never stored on the device)
   async componentDidMount() {
@@ -1346,7 +1357,7 @@ class Component extends DCLogic {
       const s = JSON.parse(localStorage.getItem(KEY) || "{}");
       let creds = {};
       try { creds = JSON.parse(sessionStorage.getItem(KEY + "-auth") || "{}"); } catch (e) {}
-      this.setState({ user: s.user || null, bookings: s.bookings || {}, profiles: s.profiles || {}, creds, moms: s.moms || [], dismissedNotifs: s.dismissedNotifs || [], noShows: s.noShows || {} }, () => {
+      this.setState({ user: s.user || null, bookings: s.bookings || {}, profiles: s.profiles || {}, creds, moms: s.moms || [], dismissedNotifs: s.dismissedNotifs || [], noShows: s.noShows || {}, reviews: s.reviews || [] }, () => {
         if (s.user) this.loadProfile(s.user);
       });
     } catch (e) {}
@@ -1370,7 +1381,7 @@ class Component extends DCLogic {
   async pull() {
     if (!this.db || !this.db.serverMode) return;
     const account = await this.db.currentUser();
-    if (!account) return this.setState({ user: null, account: null });
+    if (!account) return this.setState({ user: null, account: null, reviewer: null, reviews: [] });
     try {
       const [d, dbEvents, bands] = await Promise.all([this.db.load(), this.db.loadEvents().catch(() => []), this.db.loadBands()]);
       // ponytail: poor-man's cron — every portal visit triggers the reminder check
@@ -1391,6 +1402,9 @@ class Component extends DCLogic {
         .then(() => bands.forEach(b => {
           if (!this.chatCache[b.id]) this.db.loadMessages(b.id).then(m => { this.chatCache[b.id] = this.chatCache[b.id] || m; }).catch(() => {});
         }));
+      // reviewer holds the name it was checked for, so it never carries over to someone else on this browser.
+      // A failed check (supabase-reviews.sql not run yet) is tried again on the next load
+      if (this.state.reviewer !== name) this.db.isReviewer().then(yes => { if (yes && this.state.user === name) this.setState({ reviewer: name }); }).catch(() => {});
       if (this.recapFor !== name) { this.recapFor = name; this.db.loadRecap().then(recap => this.setState({ recap, recapIdx: undefined })).catch(() => {}); }
       this.db.pushStatus().then(pushState => this.setState({ pushState })).catch(() => {});
     } catch (e) {
@@ -1504,7 +1518,9 @@ class Component extends DCLogic {
 
   persist(next) {
     const s = { ...this.state, ...next };
-    try { localStorage.setItem(KEY, JSON.stringify({ user: s.user, bookings: s.bookings, profiles: s.profiles, moms: s.moms, dismissedNotifs: s.dismissedNotifs || [], noShows: s.noShows || {} })); } catch (e) {}
+    // review notes are private: only local mode, which has no server, keeps them on the device
+    const reviews = this.onServer() ? {} : { reviews: s.reviews || [] };
+    try { localStorage.setItem(KEY, JSON.stringify({ user: s.user, bookings: s.bookings, profiles: s.profiles, moms: s.moms, dismissedNotifs: s.dismissedNotifs || [], noShows: s.noShows || {}, ...reviews })); } catch (e) {}
     if (next.creds) try { sessionStorage.setItem(KEY + "-auth", JSON.stringify(s.creds)); } catch (e) {}
     this.setState(next);
   }
@@ -1664,12 +1680,23 @@ class Component extends DCLogic {
     alert("This slot has ended. Ask the day's manager to change it.");
     return true;
   }
-  isTracker() { const me = this.state.user; return !!me && (me === TRACKER_ADMIN || DAYS.some(d => d[1] === me)); }
+  isTracker() { const me = this.state.user; return !!me && (me === TRACKER_ADMIN || DAYS.some(d => d[1] === me) || this.isReviewer()); }
+  onServer() { return SERVER || !!this.state.server; }
+  // GenSecs, from the reviewers table (supabase-reviews.sql). Local mode has no table, so there it's the tracker admin
+  isReviewer() { const me = this.state.user; return !!me && (this.onServer() ? this.state.reviewer === me : me === TRACKER_ADMIN); }
 
-  // no-show marks: only managers and the tracker admin get any back. Reloaded when Progress or My day opens
+  // no-show marks: only managers, reviewers and the tracker admin get any back. Reloaded when Progress or My day opens
   async pullNoShows() {
     if (!this.db || !this.db.serverMode) return;
-    try { this.setState({ noShows: await this.db.loadNoShows() }); } catch (e) {}
+    try { this.setState({ noShows: await this.db.loadNoShows() }); }
+    // without the marks, no-show slots would quietly be counted, so whoever sees counts is told
+    catch (e) { if (this.isTracker()) this.setState({ dbErr: "No-show marks couldn't be loaded: " + String(e.message || e) }); }
+  }
+  async pullReviews() {
+    if (!this.db || !this.isReviewer()) return;
+    const me = this.state.user;
+    try { const reviews = await this.db.loadReviews(); if (this.state.user === me) this.setState({ reviews }); }
+    catch (e) { this.setState({ dbErr: "Reviews couldn't be loaded: " + String(e.message || e) }); }
   }
   async setNoShow(key, on) {
     const next = { ...this.state.noShows };
@@ -2054,11 +2081,14 @@ class Component extends DCLogic {
       signOut: () => {
         if (this.db && this.db.serverMode) this.db.signOut();
         this.chatCache = {};
-        this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [] }); this.recapFor = null;
+        this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [], reviewer: null, reviews: this.onServer() ? [] : st.reviews, tab: "mine" }); this.recapFor = null;
       },
       onMine: st.tab === "mine", onSongs: st.tab === "songs", onChat: st.tab === "chat", onDay: st.tab === "day", onJam: st.tab === "jam", onSkills: st.tab === "skills", onProfile: st.tab === "profile", onMinutes: st.tab === "minutes", onEvents: st.tab === "events",
       goMine: () => this.setState({ tab: "mine" }), goSongs: () => this.setState({ tab: "songs" }), goChat: () => this.setState({ tab: "chat" }), goDay: () => this.setState({ tab: "day" }, () => this.pullNoShows()),
       goProgress: () => this.setState({ tab: "progress" }, () => this.pullNoShows()),
+      canReview: this.isReviewer(), onReview: st.tab === "review" && this.isReviewer(), reviewCount: st.reviews.length,
+      goReview: () => this.setState({ tab: "review" }, () => { this.pullNoShows(); this.pullReviews(); }),
+      reviewTabClass: st.tab === "review" ? "tab-active" : "tab-inactive",
       progressTabClass: st.tab === "progress" ? "tab-active" : "tab-inactive", onProgress: st.tab === "progress", goJam: () => this.setState({ tab: "jam" }), goSkills: () => this.setState({ tab: "skills" }),
       goMinutes: () => this.setState({ tab: "minutes" }),
       goEvents: () => this.setState({ tab: "events" }),

@@ -69,6 +69,8 @@ erDiagram
   members ||--o{ minutes : "author"
   members ||--o{ push_subs : "member_name"
   members ||--o{ day_managers : "manager"
+  members ||--o| reviewers : "name"
+  members ||--o{ reviews : "member, reviewer"
   songs ||--o{ bookings : "song_id"
 
   members {
@@ -124,6 +126,19 @@ erDiagram
     text slot PK
     text marked_by "that day's manager"
     timestamptz created_at
+  }
+  reviewers {
+    text name PK "GenSecs"
+  }
+  reviews {
+    bigint id PK
+    text kind "wrap | noshow | stuck | checkin | semester"
+    text member "a member or a song, never both"
+    text song_key
+    text[] slot_keys "the slots reviewed"
+    text note "max 500"
+    date semester "first day, semester notes only"
+    text reviewer
   }
 ```
 
@@ -206,7 +221,7 @@ A song booking carries a `goal`. Once the slot has ended, anyone in it (booker o
 
 **Why:** day managers need to see whether jam slots are being used well and nudge people early, without turning honest wrap-ups into a punishment. If marking "missed" got people flagged, everyone would mark Done.
 
-**Who sees what.** Every member gets a Progress tab: goal history (date, goal, outcome, what's left) for the songs they play in. There are no flags, counts or no-show marks. Day managers and the tracker admin (`TRACKER_ADMIN` in the portal, the same name in `is_slot_tracker()` in SQL) see every song and every day, plus **Needs attention** at the top. There are no scores, percentages, rankings or leaderboard.
+**Who sees what.** Every member gets a Progress tab: goal history (date, goal, outcome, what's left) for the songs they play in. There are no flags, counts or no-show marks. Day managers, reviewers (see Review tab) and the tracker admin (`TRACKER_ADMIN` in the portal, the same name in `is_reviewer()` in SQL) see every song and every day, plus **Needs attention** at the top. There are no scores, percentages, rankings or leaderboard.
 
 **Flags** (`slotFlags()` in the portal, covered by `test/progress.test.js`). They look only at slots that ended in the last 4 weeks and ignore holds. Each flag lists the exact slots behind it.
 
@@ -227,6 +242,16 @@ One partly or missed slot is never a flag. A slot marked no-show counts only as 
 **Messages are never automatic.** Message on a flagged slot opens the existing slot message box with editable text, and only that day's manager can send it (`api/slot-message.js` checks). It goes to everyone on that slot, so the text is about the slot, not one person.
 
 Not built: scores or penalties, member check-in, and automatic messages.
+
+### Review tab
+
+**Why:** the GenSecs review each member every semester. The tab gives them stats only. It never suggests questions, scores or ranks anyone, and never messages a member.
+
+**Who sees it.** People in the `reviewers` table, plus the tracker admin. The portal asks the database (`is_reviewer()`) after sign-in and shows the tab only on a yes. Row-level security on `reviews` is the real check: only reviewers read them, and a reviewer can add and undo only their own. Reviewers also count as trackers on Progress, but marking a no-show, messaging and changing slots still belong to that day's manager. Local mode has no table, so there the tracker admin is the reviewer.
+
+**Notes are private.** `reviews` is not in the realtime publication (same reason as `no_shows`), so the portal reloads it when the tab opens. In server mode, notes are never written to `localStorage` and are cleared on sign-out.
+
+**Loading everything.** Supabase returns 1,000 rows at most per request. `allRows()` in `db.js` reads bookings, no-show marks and reviews page by page, sorted by primary key, until none are left. If any page fails the whole load fails, so stats are never built on part of the data. If no-show marks can't be loaded, trackers see an error, because those slots would otherwise be counted.
 
 ### Scheduled jobs
 

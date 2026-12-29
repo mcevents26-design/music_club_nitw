@@ -1,4 +1,5 @@
 -- No-show marks and ended-slot lock for the Progress page. Run once in the Supabase SQL Editor, after supabase-goals.sql.
+-- If you run it again later, run supabase-reviews.sql again after it: that file adds reviewers to is_slot_tracker().
 -- Members can't read no_shows. Day managers and the tracker admin can.
 -- Only that day's manager can add or remove a mark, and only through mark_no_show / unmark_no_show.
 -- Not added to supabase_realtime on purpose: realtime doesn't apply RLS to DELETE events,
