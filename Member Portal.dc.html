@@ -837,12 +837,6 @@
           </div>
           </sc-for>
         </sc-if>
-        <sc-if value="{{ showGoal }}" hint-placeholder-val="{{ true }}">
-        <label style="display:flex;flex-direction:column;gap:8px">
-          <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(243,241,236,.45)">By the end of this slot we will...</span>
-          <input value="{{ bookingGoal }}" onChange="{{ onBookingGoal }}" maxlength="200" placeholder="full run at tempo, no stops" style="padding:13px 14px;border-radius:8px;border:1px solid rgba(243,241,236,.2);background:#171716;color:#f3f1ec;font-size:15px">
-        </label>
-        </sc-if>
         <sc-if value="{{ hasClusters }}" hint-placeholder-val="{{ false }}">
           <div style="display:flex;flex-direction:column;gap:8px">
             <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(243,241,236,.45)">Your clusters</span>
@@ -880,6 +874,12 @@
             </sc-for>
           </div>
         </div>
+        <sc-if value="{{ showGoal }}" hint-placeholder-val="{{ true }}">
+        <label style="display:flex;flex-direction:column;gap:8px">
+          <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(243,241,236,.45)">By the end of this slot we will...</span>
+          <input value="{{ bookingGoal }}" onChange="{{ onBookingGoal }}" maxlength="200" placeholder="full run at tempo, no stops" style="padding:13px 14px;border-radius:8px;border:1px solid rgba(243,241,236,.2);background:#171716;color:#f3f1ec;font-size:15px">
+        </label>
+        </sc-if>
         <sc-if value="{{ hasBookingErr }}" hint-placeholder-val="{{ false }}"><span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e8ac86">{{ bookingErr }}</span></sc-if>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button onClick="{{ confirmBooking }}" style="flex:1;min-width:120px;padding:13px;border-radius:999px;border:none;background:#d1682e;color:#1a1a1a;font-size:14.5px;font-weight:600;cursor:pointer" style-hover="background:#3d8dbd">{{ bookingConfirm }}</button>
