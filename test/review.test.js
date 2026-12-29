@@ -69,14 +69,21 @@ test("review notes never stay on the device in server mode, and go when you sign
   assert.ok(JSON.stringify(store).includes("private"), "local mode has nowhere else to keep them");
 });
 
-test("a failed load of no-show marks is shown to trackers, not hidden", async () => {
+test("a failed load of no-show marks is shown on the page to trackers, and only to them", async () => {
   const db = { serverMode: true, loadNoShows: async () => { throw new Error("permission denied"); } };
   const niyati = portal("Niyati", { server: true, reviewer: "Niyati" }); niyati.db = db;
   await niyati.pullNoShows();
-  assert.match(niyati.state.dbErr, /No-show marks.*permission denied/);
+  let v = niyati.renderVals();
+  assert.match(v.statsErr, /No-show marks.*permission denied/);
+  assert.equal(v.progErr, true);
+  for (const name of ["statsErr", "progErr"]) assert.ok(html.slice(0, start).includes(`value="{{ ${name} }}"`), name + " has a place on the page");
+  niyati.db = { serverMode: true, loadNoShows: async () => ({}) };
+  await niyati.pullNoShows();
+  v = niyati.renderVals();
+  assert.deepEqual([v.statsErr, v.progErr], ["", false], "gone once they load");
   const alice = portal("Alice", { server: true }); alice.db = db;
   await alice.pullNoShows();
-  assert.ok(!alice.state.dbErr);
+  assert.equal(alice.renderVals().progErr, false);
 });
 
 test("allRows loads page after page, in order, until none are left", async () => {

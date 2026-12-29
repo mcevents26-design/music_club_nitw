@@ -542,6 +542,7 @@
       <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:rgba(243,241,236,.45)">{{ progSub }}</span>
     </div>
 
+    <sc-if value="{{ progErr }}" hint-placeholder-val="{{ false }}"><div role="alert" style="padding:14px 18px;border:1px solid rgba(209,104,46,.5);background:rgba(209,104,46,.12);font-size:13px;color:#f3d5c2">{{ statsErr }}</div></sc-if>
     <sc-if value="{{ progTracker }}" hint-placeholder-val="{{ false }}">
     <div style="display:flex;flex-direction:column;gap:12px">
       <span style="font-family:'Archivo Black',sans-serif;font-size:16px">Needs attention</span>
@@ -615,6 +616,7 @@
       <h2 style="margin:0;font-family:'Archivo Black',sans-serif;font-size:30px;letter-spacing:-.015em">Review</h2>
       <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:rgba(243,241,236,.45)">only GenSecs see this tab</span>
     </div>
+    <sc-if value="{{ statsErr }}" hint-placeholder-val="{{ false }}"><div role="alert" style="padding:14px 18px;border:1px solid rgba(209,104,46,.5);background:rgba(209,104,46,.12);font-size:13px;color:#f3d5c2">{{ statsErr }}</div></sc-if>
     <div style="padding:20px;border:1px solid rgba(243,241,236,.12);background:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(243,241,236,.4)">reviews saved so far: {{ reviewCount }} · overview and flags come next</div>
   </section>
   </sc-if>
@@ -1347,7 +1349,7 @@ const KEY = "mc-portal-v1";
 const split = s => (s || "").split(",").map(x => x.trim()).filter(Boolean);
 
 class Component extends DCLogic {
-  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [], noShows: {}, progOpen: null, reviewer: null, reviews: [] };
+  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [], noShows: {}, progOpen: null, reviewer: null, reviews: [], noShowErr: "", reviewErr: "" };
 
   chatCache = {}; // band id → messages, in memory only (never stored on the device)
   async componentDidMount() {
@@ -1688,15 +1690,15 @@ class Component extends DCLogic {
   // no-show marks: only managers, reviewers and the tracker admin get any back. Reloaded when Progress or My day opens
   async pullNoShows() {
     if (!this.db || !this.db.serverMode) return;
-    try { this.setState({ noShows: await this.db.loadNoShows() }); }
+    try { this.setState({ noShows: await this.db.loadNoShows(), noShowErr: "" }); }
     // without the marks, no-show slots would quietly be counted, so whoever sees counts is told
-    catch (e) { if (this.isTracker()) this.setState({ dbErr: "No-show marks couldn't be loaded: " + String(e.message || e) }); }
+    catch (e) { this.setState({ noShowErr: "No-show marks couldn't be loaded, so no-show slots may be counted. " + String(e.message || e) }); }
   }
   async pullReviews() {
     if (!this.db || !this.isReviewer()) return;
     const me = this.state.user;
-    try { const reviews = await this.db.loadReviews(); if (this.state.user === me) this.setState({ reviews }); }
-    catch (e) { this.setState({ dbErr: "Reviews couldn't be loaded: " + String(e.message || e) }); }
+    try { const reviews = await this.db.loadReviews(); if (this.state.user === me) this.setState({ reviews, reviewErr: "" }); }
+    catch (e) { this.setState({ reviewErr: "Reviews couldn't be loaded. " + String(e.message || e) }); }
   }
   async setNoShow(key, on) {
     const next = { ...this.state.noShows };
@@ -2087,6 +2089,7 @@ class Component extends DCLogic {
       goMine: () => this.setState({ tab: "mine" }), goSongs: () => this.setState({ tab: "songs" }), goChat: () => this.setState({ tab: "chat" }), goDay: () => this.setState({ tab: "day" }, () => this.pullNoShows()),
       goProgress: () => this.setState({ tab: "progress" }, () => this.pullNoShows()),
       canReview: this.isReviewer(), onReview: st.tab === "review" && this.isReviewer(), reviewCount: st.reviews.length,
+      statsErr: [st.noShowErr, st.reviewErr].filter(Boolean).join(" · "), progErr: this.isTracker() && !!st.noShowErr,
       goReview: () => this.setState({ tab: "review" }, () => { this.pullNoShows(); this.pullReviews(); }),
       reviewTabClass: st.tab === "review" ? "tab-active" : "tab-inactive",
       progressTabClass: st.tab === "progress" ? "tab-active" : "tab-inactive", onProgress: st.tab === "progress", goJam: () => this.setState({ tab: "jam" }), goSkills: () => this.setState({ tab: "skills" }),
