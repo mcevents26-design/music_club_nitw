@@ -19,6 +19,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="./supabase-config.js"></script>
+<script src="./review-stats.js"></script>
 <style>
   @view-transition{navigation:auto}
   ::view-transition-old(root){animation:mcfade .2s ease-out}
@@ -617,7 +618,122 @@
       <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:rgba(243,241,236,.45)">only GenSecs see this tab</span>
     </div>
     <sc-if value="{{ statsErr }}" hint-placeholder-val="{{ false }}"><div role="alert" style="padding:14px 18px;border:1px solid rgba(209,104,46,.5);background:rgba(209,104,46,.12);font-size:13px;color:#f3d5c2">{{ statsErr }}</div></sc-if>
-    <div style="padding:20px;border:1px solid rgba(243,241,236,.12);background:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(243,241,236,.4)">reviews saved so far: {{ reviewCount }} · overview and flags come next</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{ revTabs }}" as="t" hint-placeholder-count="4"><button onClick="{{ t.onClick }}" aria-pressed="{{ t.on }}" class="{{ t.class }}" style="padding:9px 15px;border-radius:999px;font-size:12.5px;cursor:pointer;font-family:inherit">{{ t.label }}</button></sc-for>
+    </div>
+
+    <sc-if value="{{ onRevOverview }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font-family:'Archivo Black',sans-serif;font-size:16px">Last 7 days</span>
+      <span style="margin-top:-6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.45)">today and the 6 days before, against the 7 before that · only slots that have ended · no-shows and holds left out</span>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+        <sc-for list="{{ revTiles }}" as="t" hint-placeholder-count="4">
+          <div style="display:flex;flex-direction:column;gap:5px;padding:14px 16px;border:1px solid rgba(243,241,236,.12)">
+            <span style="font-size:12px;color:rgba(243,241,236,.6)">{{ t.label }}</span>
+            <span style="font-size:22px;font-weight:600">{{ t.value }}</span>
+            <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.45)">{{ t.before }}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid rgba(243,241,236,.12)">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;color:rgba(243,241,236,.6)">
+          <span>Songs booked per day</span>
+          <span style="display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:10.5px"><span style="width:9px;height:9px;border-radius:2px;background:#d1682e"></span>last 7 days<span style="width:9px;height:9px;border-radius:2px;background:#6b6965;margin-left:8px"></span>a week earlier</span>
+        </div>
+        <div role="img" aria-label="{{ revBarsLabel }}" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">
+          <sc-for list="{{ revBars }}" as="b" hint-placeholder-count="7">
+            <div title="{{ b.tip }}" style="display:flex;flex-direction:column;align-items:center;gap:5px">
+              <span style="font-size:12px">{{ b.now }}</span>
+              <div style="display:flex;align-items:flex-end;gap:2px;height:90px;width:100%;justify-content:center;border-bottom:1px solid rgba(243,241,236,.2)">
+                <span style="width:38%;max-width:18px;height:{{ b.hBefore }}px;background:#6b6965;border-radius:4px 4px 0 0"></span>
+                <span style="width:38%;max-width:18px;height:{{ b.h }}px;background:#d1682e;border-radius:4px 4px 0 0"></span>
+              </div>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.5);text-align:center">{{ b.day }}<br>{{ b.date }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+      <sc-if value="{{ revNoGoal }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;line-height:1.5;color:rgba(243,241,236,.6)">{{ revNoGoal }}</span></sc-if>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font-family:'Archivo Black',sans-serif;font-size:16px">Current songs</span>
+      <span style="margin-top:-6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.45)">a slot in the last 28 days · stuck = the last 3 closed slots ended partly or missed · no recent slots = none in the last 14 days</span>
+      <sc-if value="{{ noRevSongs }}" hint-placeholder-val="{{ false }}"><div style="padding:20px;border:1px solid rgba(243,241,236,.12);background:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(243,241,236,.4)">no songs had a slot in the last 28 days</div></sc-if>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <sc-for list="{{ revSongs }}" as="s" hint-placeholder-count="3">
+          <div style="display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:1px solid rgba(243,241,236,.12)">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+              <span style="font-size:14.5px;font-weight:600;overflow-wrap:anywhere">{{ s.name }}</span>
+              <span style="padding:4px 10px;border-radius:999px;border:1px solid {{ s.border }};color:{{ s.color }};font-family:'JetBrains Mono',monospace;font-size:10.5px">{{ s.status }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:5px 12px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere">
+              <span style="color:rgba(243,241,236,.45)">last slot</span><span style="color:#f3f1ec">{{ s.last }}</span>
+              <span style="color:rgba(243,241,236,.45)">goal</span><span style="color:#f3f1ec">{{ s.goal }}</span>
+              <span style="color:rgba(243,241,236,.45)">result</span><span style="color:{{ s.resColor }}">{{ s.result }}</span>
+              <sc-if value="{{ s.left }}" hint-placeholder-val="{{ false }}"><span style="color:rgba(243,241,236,.45)">left</span><span style="color:#e8ac86">{{ s.left }}</span></sc-if>
+              <span style="color:rgba(243,241,236,.45)">next slot</span><span style="color:#f3f1ec">{{ s.next }}</span>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    </sc-if>
+
+    <sc-if value="{{ onRevFlags }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font-family:'Archivo Black',sans-serif;font-size:16px">To review</span>
+      <span style="margin-top:-6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.45)">last 4 weeks · a reviewed flag stays hidden until a new slot is added to it · nothing is sent to members</span>
+      <sc-if value="{{ noRevFlags }}" hint-placeholder-val="{{ false }}"><div style="padding:20px;border:1px solid rgba(243,241,236,.12);background:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(243,241,236,.4)">no flags to review</div></sc-if>
+      <sc-for list="{{ revFlags }}" as="f" hint-placeholder-count="1">
+        <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid {{ f.color }};background:#1d1c1b">
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <span style="font-size:15px;font-weight:600">{{ f.title }}</span>
+            <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e8ac86">{{ f.reason }}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:1px;background:rgba(243,241,236,.1)">
+            <sc-for list="{{ f.slots }}" as="x" hint-placeholder-count="2">
+              <div style="display:flex;flex-direction:column;gap:3px;padding:10px 14px;background:#1a1a1a;overflow-wrap:anywhere">
+                <span style="font-size:13px;font-weight:600">{{ x.song }} · {{ x.when }}</span>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.5)">goal: {{ x.goal }} · <span style="color:{{ x.outColor }}">{{ x.outcome }}</span> · {{ x.people }}</span>
+                <sc-if value="{{ x.left }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;color:#e8ac86">left: {{ x.left }}</span></sc-if>
+              </div>
+            </sc-for>
+          </div>
+          <textarea value="{{ f.note }}" onChange="{{ f.onNote }}" aria-label="{{ f.noteLabel }}" rows="2" maxlength="500" placeholder="note, optional · only GenSecs see it" style="padding:11px 13px;border-radius:8px;border:1px solid rgba(243,241,236,.2);background:#171716;color:#f3f1ec;font-size:14px;line-height:1.5;resize:vertical"></textarea>
+          <sc-if value="{{ f.err }}" hint-placeholder-val="{{ false }}"><span role="alert" style="font-size:12.5px;color:#e8ac86">{{ f.err }}</span></sc-if>
+          <button onClick="{{ f.onReviewed }}" style="align-self:flex-start;padding:9px 16px;border-radius:999px;border:1px solid rgba(243,241,236,.2);background:transparent;color:rgba(243,241,236,.8);font-size:12.5px;cursor:pointer;font-family:inherit" style-hover="border-color:#3d8dbd;color:#f3f1ec">{{ f.saveLabel }}</button>
+        </div>
+      </sc-for>
+    </div>
+    <sc-if value="{{ hasRevDone }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font-family:'Archivo Black',sans-serif;font-size:16px">Reviewed</span>
+      <sc-for list="{{ revDone }}" as="f" hint-placeholder-count="1">
+        <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid rgba(243,241,236,.12)">
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <span style="font-size:15px;font-weight:600">{{ f.title }}</span>
+            <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e8ac86">{{ f.reason }}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:1px;background:rgba(243,241,236,.1)">
+            <sc-for list="{{ f.slots }}" as="x" hint-placeholder-count="2">
+              <div style="display:flex;flex-direction:column;gap:3px;padding:10px 14px;background:#1a1a1a;overflow-wrap:anywhere">
+                <span style="font-size:13px;font-weight:600">{{ x.song }} · {{ x.when }}</span>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.5)">goal: {{ x.goal }} · <span style="color:{{ x.outColor }}">{{ x.outcome }}</span> · {{ x.people }}</span>
+                <sc-if value="{{ x.left }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;color:#e8ac86">left: {{ x.left }}</span></sc-if>
+              </div>
+            </sc-for>
+          </div>
+          <sc-if value="{{ f.note }}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere">{{ f.note }}</span></sc-if>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.5)">{{ f.by }}</span>
+          <sc-if value="{{ f.err }}" hint-placeholder-val="{{ false }}"><span role="alert" style="font-size:12.5px;color:#e8ac86">{{ f.err }}</span></sc-if>
+          <sc-if value="{{ f.canUndo }}" hint-placeholder-val="{{ false }}"><button onClick="{{ f.onUndo }}" style="align-self:flex-start;padding:9px 16px;border-radius:999px;border:1px solid rgba(243,241,236,.2);background:transparent;color:rgba(243,241,236,.8);font-size:12.5px;cursor:pointer;font-family:inherit" style-hover="border-color:#3d8dbd;color:#f3f1ec">Undo</button></sc-if>
+        </div>
+      </sc-for>
+    </div>
+    </sc-if>
+    </sc-if>
+
+    <sc-if value="{{ onRevLater }}" hint-placeholder-val="{{ false }}"><div style="padding:20px;border:1px solid rgba(243,241,236,.12);background:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(243,241,236,.4)">this section is coming in a later update</div></sc-if>
   </section>
   </sc-if>
 
@@ -1242,7 +1358,9 @@ const DAYS = [
   ["Monday", "Saumitra"], ["Tuesday", "Yashaswini"], ["Wednesday", "Kaivalya Kappaganthula"],
   ["Thursday", "Arkadeep"], ["Friday", "Divya"], ["Saturday", "Joshua"], ["Sunday", "Balla Sri Sathwik"]
 ];
-const TIMES = ["9-10","10-11","11-12","12-1","1-2","2-3","3-4","4-5","5-6","6-7","7-8","8-9","9-10*","10-11*","11-12*","12-1*"];
+// The booking rules (song names, slot times, flags) and the Review counts live in review-stats.js, which the monthly email also uses
+const STATS = globalThis.MC_STATS;
+const { TIMES, songKey, notSong } = STATS;
 const LABEL = { "9-10":"9–10 AM","10-11":"10–11 AM","11-12":"11–12 PM","12-1":"12–1 PM","1-2":"1–2 PM","2-3":"2–3 PM","3-4":"3–4 PM","4-5":"4–5 PM","5-6":"5–6 PM","6-7":"6–7 PM","7-8":"7–8 PM","8-9":"8–9 PM","9-10*":"9–10 PM","10-11*":"10–11 PM","11-12*":"11–12 AM","12-1*":"12–1 AM" };
 const SERVER = !!(typeof window !== "undefined" && window.MC_SUPABASE && window.MC_SUPABASE.url && window.MC_SUPABASE.anonKey);
 const cfg = (typeof window !== "undefined" && window.MC_SUPABASE) || {};
@@ -1255,11 +1373,6 @@ const evTag = e => e.event_type === "task" ? "task" : e.event_type === "meeting"
 // sees every day on the Progress page, like the day managers. Same name as is_slot_tracker() in supabase-no-shows.sql
 const TRACKER_ADMIN = "Chivukula Vydik";
 const EVENT_ADMINS = ["Jaeden","Niyati","Abhinav Madathil","Saisrihan","Chivukula Vydik"];
-// Song names are free text, so "Hotel California" and "hotel california " are the same song.
-// spaces, punctuation and emoji don't count: "tilak 💥" = "Tilak!" = "tilak". Same list as song_key() in supabase-song-key.sql
-const songWords = s => (s || "").toLowerCase().replace(/[\s!-\/:-@\[\\\]^_`{-~☀-➿️‍\u{1F000}-\u{1FAFF}]+/gu, " ").trim();
-// one song if only spaces or doubled letters differ: "NainaMorey" = "Naina Morey", "kannulo" = "kanulo". Same rule as song_key() in supabase-song-dedupe.sql
-const songKey = s => songWords(s).replace(/ /g, "").replace(/(.)\1+/gu, "$1");
 // close spellings ("ilayaraja" / "ilaiyaraja"): edit distance on keys, about 1 typo per 6 letters
 const nearKey = (a, b) => {
   if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 2) return false;
@@ -1267,7 +1380,6 @@ const nearKey = (a, b) => {
   for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
   return p[b.length] <= Math.max(1, Math.floor(Math.min(a.length, b.length) / 6));
 };
-// any name containing practice, reel shoot, recording, meet… is a slot, not a song: it never gets a song id
 // Splits a chat message into plain text and @-tags of band members, for highlighting.
 // Each @ takes the longest member name after it: same rule as taggedIn() in api/band-call.js
 function mentionParts(body, members) {
@@ -1285,7 +1397,6 @@ function mentionParts(body, members) {
   if (last < body.length) parts.push({ text: body.slice(last) });
   return parts;
 }
-const notSong = s => /(^| )(practice|personal|session|slot|solo|self|individual|recording|record|shooting|shoot|reel|reels|video|meet|meeting|meetup)( |$)/.test(songWords(s));
 // When a server is configured, nothing sensitive ships in the page: the roster,
 // the demo schedule and the team-restricted minutes all come from the database,
 // filtered by row-level rules before they ever reach the browser.
@@ -1349,7 +1460,7 @@ const KEY = "mc-portal-v1";
 const split = s => (s || "").split(",").map(x => x.trim()).filter(Boolean);
 
 class Component extends DCLogic {
-  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [], noShows: {}, progOpen: null, reviewer: null, reviews: [], noShowErr: "", reviewErr: "" };
+  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [], noShows: {}, progOpen: null, reviewer: null, reviews: [], revTab: "overview", revDrafts: {}, noShowErr: "", reviewErr: "" };
 
   chatCache = {}; // band id → messages, in memory only (never stored on the device)
   async componentDidMount() {
@@ -1604,14 +1715,7 @@ class Component extends DCLogic {
   // Song clusters built from bookings: every song anyone booked, with everyone who played it.
   // Shared by all members of the slot, not just the person who booked it.
   // A booking's song: by id once the songs table exists, by normalized name before that.
-  songIdent(rec) {
-    const songs = this.state.songs;
-    // a booking saved without an id still joins its song if the name is on the list
-    const s = rec.songId ? songs.find(x => x.id === rec.songId) : songs.find(x => songKey(x.name) === songKey(rec.song));
-    const id = rec.songId || (s && s.id);
-    if (id) return { key: "id:" + id, id, name: s ? s.name : (rec.song || "").trim() };
-    return { key: songKey(rec.song), id: null, name: (rec.song || "").trim() };
-  }
+  songIdent(rec) { return STATS.songIdent(rec, this.state.songs); }
 
   songClusters() {
     const map = {};
@@ -1637,13 +1741,7 @@ class Component extends DCLogic {
       .sort((a, b) => b.last - a.last);
   }
 
-  // when a slot ends, as a real moment: TIMES[0] starts 9 AM IST, each slot is 1h. Keys are "w<monday>|<day>|<slot>"
-  slotEnd(k) {
-    const [wk, day, t] = k.split("|");
-    if (!t || wk[0] !== "w") return null;
-    const m = +wk.slice(1), di = DAYS.findIndex(d => d[0] === day);
-    return new Date(Date.UTC(Math.floor(m / 10000), Math.floor(m / 100) % 100 - 1, m % 100 + di, 9 + TIMES.indexOf(t) + 1) - 330 * 60000);
-  }
+  slotEnd(k) { return STATS.slotEnd(k); }
   // ended with a goal and nobody has said how it went. Old bookings without a goal never count
   unclosed(k, rec) {
     const end = rec && !rec.hold && rec.goal && !rec.outcome && this.slotEnd(k);
@@ -1710,29 +1808,33 @@ class Component extends DCLogic {
     }
   }
 
-  // "Needs attention": the last 4 weeks of ended slots, one flag per person or song, each listing the slots behind it.
-  // Holds are ignored; practice slots and slots without a goal count only for no-shows.
-  // One partly or missed slot is never a flag, and a no-show slot never also counts as not wrapped up
-  slotFlags() {
-    const st = this.state, now = Date.now(), DAY = 864e5;
-    const recent = Object.entries(st.bookings).map(([key, rec]) => ({ key, rec, end: this.slotEnd(key) }))
-      .filter(x => x.rec && !x.rec.hold && x.end && x.end <= now && x.end >= now - 28 * DAY)
-      .sort((a, b) => b.end - a.end); // newest first
-    const goalSlot = x => !!x.rec.goal && !notSong(x.rec.song);
-    const byBooker = list => list.reduce((m, x) => { (m[x.rec.by] = m[x.rec.by] || []).push(x.key); return m; }, {});
-    const flags = [];
-    for (const [who, keys] of Object.entries(byBooker(recent.filter(x => st.noShows[x.key]))))
-      flags.push({ kind: "noshow", who, keys });
-    for (const [who, keys] of Object.entries(byBooker(recent.filter(x => goalSlot(x) && !x.rec.outcome && !st.noShows[x.key] && x.end <= now - DAY))))
-      if (keys.length >= 2) flags.push({ kind: "wrap", who, keys });
-    const bySong = {};
-    for (const x of recent) if (goalSlot(x) && x.rec.outcome) (bySong[this.songIdent(x.rec).key] = bySong[this.songIdent(x.rec).key] || []).push(x);
-    for (const list of Object.values(bySong)) {
-      const last3 = list.slice(0, 3);
-      if (last3.length === 3 && last3.every(x => x.rec.outcome !== "done"))
-        flags.push({ kind: "stuck", song: this.songIdent(last3[0].rec).name, keys: last3.map(x => x.key) });
-    }
-    return flags;
+  // "Needs attention" on Progress, and the Flags in Review
+  slotFlags() { return STATS.slotFlags(this.state); }
+
+  // the saved review that covers a flag: same kind, same person or song, and every slot in it. A new slot isn't in it, so the flag comes back.
+  // Your own comes first, since that's the one you can undo
+  flagSubject(f) { return f.kind === "stuck" ? { song_key: this.songIdent(this.state.bookings[f.keys[0]]).key } : { member: f.who }; }
+  reviewOf(f) {
+    const [[field, value]] = Object.entries(this.flagSubject(f));
+    const hits = this.state.reviews.filter(r => r.kind === f.kind && r[field] === value && f.keys.every(k => (r.slot_keys || []).includes(k)));
+    return hits.find(r => r.reviewer === this.state.user) || hits[0] || null;
+  }
+  setRevDraft(id, patch) { this.setState({ revDrafts: { ...this.state.revDrafts, [id]: { ...this.state.revDrafts[id], ...patch } } }); }
+  async markReviewed(f, id) {
+    const me = this.state.user, draft = this.state.revDrafts[id] || {};
+    if (draft.busy) return;
+    this.setRevDraft(id, { busy: true, err: "" });
+    try {
+      const saved = await this.db.addReview({ kind: f.kind, ...this.flagSubject(f), slot_keys: f.keys, note: draft.note }, me);
+      if (this.state.user !== me) return; // signed out while it was saving
+      this.setState({ reviews: [saved, ...this.state.reviews] });
+      this.setRevDraft(id, { note: "", busy: false });
+    } catch (e) { this.setRevDraft(id, { busy: false, err: "Not saved. " + String(e.message || e) }); }
+  }
+  async undoReviewed(id, row) {
+    this.setRevDraft(id, { err: "" });
+    try { await this.db.undoReview(row.id); this.setState({ reviews: this.state.reviews.filter(r => r.id !== row.id) }); }
+    catch (e) { this.setRevDraft(id, { err: "Not undone. " + String(e.message || e) }); }
   }
 
   // "Mon 21 Dec · 6–7 PM"
@@ -1740,6 +1842,52 @@ class Component extends DCLogic {
     const [wk, day, t] = key.split("|"), m = +wk.slice(1);
     const date = new Date(Math.floor(m / 10000), Math.floor(m / 100) % 100 - 1, m % 100 + DAYS.findIndex(d => d[0] === day));
     return date.toLocaleDateString("en-GB", { weekday: long ? "long" : "short", day: "numeric", month: "short" }) + (long ? "" : " · " + LABEL[t]);
+  }
+
+  // everything the Review tab shows. slotRow and flagCard are the ones Progress uses
+  reviewVals(slotRow, flagCard) {
+    const st = this.state, on = st.tab === "review" && this.isReviewer();
+    const none = { revTabs: [], onRevOverview: false, onRevFlags: false, onRevLater: false, revTiles: [], revBars: [], revBarsLabel: "", revSongs: [], noRevSongs: false, revNoGoal: "", revFlags: [], noRevFlags: false, revDone: [], hasRevDone: false };
+    if (!on) return none;
+    const vals = { ...none, onRevOverview: st.revTab === "overview", onRevFlags: st.revTab === "flags", onRevLater: st.revTab === "people" || st.revTab === "reports",
+      revTabs: [["overview", "Overview"], ["flags", "Flags"], ["people", "People"], ["reports", "Reports"]].map(([id, label]) =>
+        ({ label, on: st.revTab === id, class: st.revTab === id ? "chip-on" : "chip-off", onClick: () => this.setState({ revTab: id }) })) };
+    if (vals.onRevOverview) {
+      const o = STATS.overview(st), rows = STATS.songRows(st), goals = t => t.closed ? t.done + " of " + t.closed : "none wrapped up";
+      const most = Math.max(1, ...o.days.map(d => Math.max(d.now, d.before)));
+      const name = (day, opts) => new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
+      const STATUS = { stuck: ["Stuck", "#e8ac86", "rgba(209,104,46,.55)"], quiet: ["No recent slots", "rgba(243,241,236,.7)", "rgba(243,241,236,.25)"], ok: ["On track", "#7cb8db", "rgba(61,141,189,.5)"] };
+      vals.revTiles = [["Songs booked", o.now.songSlots, o.before.songSlots], ["Active songs", o.now.songs, o.before.songs],
+        ["Active members", o.now.members, o.before.members], ["Goals done", goals(o.now), goals(o.before)]]
+        .map(([label, value, before]) => ({ label, value: String(value), before: "7 days before: " + before }));
+      vals.revBars = o.days.map(d => ({ day: name(d.day, { weekday: "short" }), date: name(d.day, { day: "numeric" }), now: String(d.now),
+        h: Math.round(d.now / most * 90), hBefore: Math.round(d.before / most * 90),
+        tip: name(d.day, { weekday: "long", day: "numeric", month: "short" }) + ": " + d.now + " · a week earlier: " + d.before }));
+      vals.revBarsLabel = "Songs booked per day. " + vals.revBars.map(b => b.tip).join("; ");
+      vals.revSongs = rows.map(r => {
+        const row = slotRow(r.last), rec = st.bookings[r.last], [status, color, border] = STATUS[r.status];
+        return { name: r.name, status, color, border, last: row.when, goal: rec.goal || "not tracked for this slot",
+          result: rec.goal ? row.outcome : "not tracked", resColor: rec.goal ? row.outColor : "rgba(243,241,236,.45)",
+          left: row.left, next: r.next ? this.slotLabel(r.next) : "none booked" };
+      });
+      vals.noRevSongs = rows.length === 0;
+      const n = o.now.noGoal + o.before.noGoal;
+      vals.revNoGoal = n ? n + (n === 1 ? " song slot" : " song slots") + " in these two weeks had no goal, because goals weren't tracked for bookings made before Slot Goals. Songs and members are counted, goals done is not." : "";
+    }
+    if (vals.onRevFlags) {
+      const day = iso => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+      for (const f of this.slotFlags()) {
+        const id = f.kind + "|" + Object.values(this.flagSubject(f))[0], draft = st.revDrafts[id] || {}, r = this.reviewOf(f);
+        const card = { ...flagCard(f), err: draft.err || "" };
+        if (r) vals.revDone.push({ ...card, note: r.note || "", by: "reviewed by " + r.reviewer + " · " + day(r.created_at), canUndo: r.reviewer === st.user, onUndo: () => this.undoReviewed(id, r) });
+        else vals.revFlags.push({ ...card, note: draft.note || "", onNote: e => this.setRevDraft(id, { note: e.target.value }), noteLabel: "Note about " + card.title,
+          saveLabel: draft.busy ? "Saving…" : "Mark reviewed", onReviewed: () => this.markReviewed(f, id) });
+      }
+      const byName = (a, b) => a.title.localeCompare(b.title);
+      vals.revFlags.sort(byName); vals.revDone.sort(byName);
+      vals.noRevFlags = vals.revFlags.length === 0; vals.hasRevDone = vals.revDone.length > 0;
+    }
+    return vals;
   }
 
   // records how an ended slot went; returns the closed record once saved
@@ -2083,12 +2231,12 @@ class Component extends DCLogic {
       signOut: () => {
         if (this.db && this.db.serverMode) this.db.signOut();
         this.chatCache = {};
-        this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [], reviewer: null, reviews: this.onServer() ? [] : st.reviews, tab: "mine" }); this.recapFor = null;
+        this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [], reviewer: null, reviews: this.onServer() ? [] : st.reviews, revDrafts: {}, revTab: "overview", tab: "mine" }); this.recapFor = null;
       },
       onMine: st.tab === "mine", onSongs: st.tab === "songs", onChat: st.tab === "chat", onDay: st.tab === "day", onJam: st.tab === "jam", onSkills: st.tab === "skills", onProfile: st.tab === "profile", onMinutes: st.tab === "minutes", onEvents: st.tab === "events",
       goMine: () => this.setState({ tab: "mine" }), goSongs: () => this.setState({ tab: "songs" }), goChat: () => this.setState({ tab: "chat" }), goDay: () => this.setState({ tab: "day" }, () => this.pullNoShows()),
       goProgress: () => this.setState({ tab: "progress" }, () => this.pullNoShows()),
-      canReview: this.isReviewer(), onReview: st.tab === "review" && this.isReviewer(), reviewCount: st.reviews.length,
+      canReview: this.isReviewer(), onReview: st.tab === "review" && this.isReviewer(),
       statsErr: [st.noShowErr, st.reviewErr].filter(Boolean).join(" · "), progErr: this.isTracker() && !!st.noShowErr,
       goReview: () => this.setState({ tab: "review" }, () => { this.pullNoShows(); this.pullReviews(); }),
       reviewTabClass: st.tab === "review" ? "tab-active" : "tab-inactive",
@@ -2424,7 +2572,7 @@ class Component extends DCLogic {
           noshow: (song, day) => "Looks like nobody made it to the " + song + " slot on " + day + ". If plans change, please drop it early so another band can use the hour.",
           stuck: song => song + " has had unfinished goals three slots in a row. What's blocking it? Want help or an extra slot?"
         };
-        const flags = tracker ? this.slotFlags().map(f => ({
+        const flagCard = f => ({
           title: f.kind === "stuck" ? f.song : f.who,
           reason: f.kind === "stuck" ? "needs help · the last 3 slots ended partly or missed"
             : f.kind === "noshow" ? "marked didn't turn up" : "ended slots not wrapped up a day later",
@@ -2437,7 +2585,8 @@ class Component extends DCLogic {
               msgNote: this.managesDay(day) ? "" : "only " + day + "'s manager can message this slot",
               onMessage: () => this.setState({ msg: { key, when: day + " · " + LABEL[key.split("|")[2]] + " · " + rec.song, to: to.join(", ") }, msgText: text, msgNote: "", msgSent: false }) };
           })
-        })) : [];
+        });
+        const flags = tracker ? this.slotFlags().map(flagCard) : [];
         // songs: every goal slot, grouped by song, newest song first
         const playIn = new Set(Object.values(st.bookings).filter(r => r && (r.by === me || (r.with || []).includes(me))).map(r => this.songIdent(r).key));
         const groups = {};
@@ -2453,7 +2602,7 @@ class Component extends DCLogic {
           .map(g => ({ name: g.name, last: "latest · " + this.slotLabel(g.keys[0]), open: st.progOpen === g.sk, arrow: st.progOpen === g.sk ? "▲" : "▼",
             onToggle: () => this.setState({ progOpen: st.progOpen === g.sk ? null : g.sk }),
             slots: st.progOpen === g.sk ? g.keys.map(slotRow) : [] }));
-        return { progTracker: tracker, flags, noFlags: tracker && flags.length === 0, progSongs, noProgSongs: progSongs.length === 0,
+        return { ...this.reviewVals(slotRow, flagCard), progTracker: tracker, flags, noFlags: tracker && flags.length === 0, progSongs, noProgSongs: progSongs.length === 0,
           progSub: tracker ? "every song's goals, slot by slot · you see all days" : "goals for the songs you play, slot by slot" };
       })(),
       bookingWhen: st.booking && st.booking.existing ? st.booking.label : "Request",

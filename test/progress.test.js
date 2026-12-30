@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+require("../review-stats.js"); // the page loads it as a script before its own code
 const html = fs.readFileSync(path.join(__dirname, "..", "Member Portal.dc.html"), "utf8");
 const start = html.indexOf(">", html.indexOf('<script type="text/x-dc"')) + 1;
 const code = html.slice(start, html.indexOf("</script>", start));
