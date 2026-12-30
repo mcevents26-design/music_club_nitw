@@ -263,6 +263,10 @@ Not built: scores or penalties, member check-in, and automatic messages.
 
 **Flags and Mark reviewed.** One card per flag from `slotFlags()`. Mark reviewed saves a `reviews` row with the flag's kind, its person or song, and its slot keys. The flag stays hidden, for every reviewer, while one saved review of the same kind and subject holds all its slots, so a new slot brings it back. Undo deletes the row. Progress still shows the flag to day managers.
 
+**Monthly report.** `monthReport()` in `review-stats.js` compares a calendar month (India time) with the month before: counts, slots per week, songs that became stuck or went quiet, no-shows, goals done and, for the current month, slots coming up. "Became stuck" means stuck at the end of the month but not at its start. "Went quiet" means a slot in the month or the 14 days before it, but none in the month's last 14 days. Statuses are as of the end of the month, or now for the current one, using results as recorded today, because nothing stores when a slot was wrapped up. Download PDF is the browser's print with a print stylesheet.
+
+**Monthly email.** On the 1st, `todays-slots` first emails everyone in `reviewers` last month's counts and a link (`/portal?review=2026-12`). `api/_monthly-report.js` reads the rows and calls the same `monthReport()`, so page and email can't disagree. It has no names, of members or songs. If anything can't be read, no report is sent, and the daily digest still goes out. It's a snapshot: the page changes if a slot is wrapped up later.
+
 **Notes are private.** `reviews` is not in the realtime publication (same reason as `no_shows`), so the portal reloads it when the tab opens. In server mode, notes are never written to `localStorage` and are cleared on sign-out.
 
 **Loading everything.** Supabase returns 1,000 rows at most per request. `allRows()` in `db.js` reads bookings, no-show marks and reviews page by page, sorted by primary key, until none are left. If any page fails the whole load fails, so stats are never built on part of the data. If no-show marks can't be loaded, trackers see an error, because those slots would otherwise be counted.
@@ -272,7 +276,7 @@ Not built: scores or penalties, member check-in, and automatic messages.
 | Job | Trigger | Does |
 |---|---|---|
 | `notify-events` | GitHub Actions, every 15 min | Event reminders at ≤ 24 h and ≤ 15 min, jam-slot reminders at ≤ 60 min (with the goal), a "How did the slot go?" push 0–3 h after a slot with a goal ends and nobody has closed it (`wrap_notified`), deletes minutes older than 4 months. `notified*` flags make it idempotent, so a late or duplicate ping never double-sends. |
-| `todays-slots` | Vercel cron `30 1 * * *` (07:00 IST) | One personal digest email per member, plus push for anyone playing today. Refuses to run without `CRON_SECRET`. |
+| `todays-slots` | Vercel cron `30 1 * * *` (07:00 IST) | One personal digest email per member, plus push for anyone playing today. On the 1st, also the GenSecs' monthly report. Refuses to run without `CRON_SECRET`. |
 
 The 15-minute job runs on GitHub Actions because Vercel's Hobby plan only allows daily crons. GitHub can delay scheduled runs by a few minutes. The time windows in `notify-events` are wide enough that this doesn't matter.
 

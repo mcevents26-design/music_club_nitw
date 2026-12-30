@@ -24,6 +24,7 @@ function songIdent(rec, songs) {
 }
 
 // when a slot ends, as a real moment: TIMES[0] starts 9 AM IST, each slot is 1h. Keys are "w<monday>|<day>|<slot>"
+/** @returns {any} a Date, or null for a key that isn't a slot */
 function slotEnd(k) {
   const [wk, day, t] = k.split("|");
   if (!t || wk[0] !== "w") return null;
@@ -100,10 +101,45 @@ function songRows(d, now = Date.now()) {
     const row = rows[songIdent(rec, d.songs).key];
     if (row && (!row.next || slotEnd(key) < slotEnd(row.next))) row.next = key;
   }
-  return Object.values(rows).sort((a, b) => (b.status === "stuck") - (a.status === "stuck") || a.name.localeCompare(b.name));
+  return Object.values(rows).sort((a, b) => Number(b.status === "stuck") - Number(a.status === "stuck") || a.name.localeCompare(b.name));
 }
 
-const api = { TIMES, songWords, songKey, notSong, songIdent, slotEnd, slotFlags, istDay, counted, totals, overview, songRows };
+/* ---------- monthly report ---------- */
+// months are "2026-12", in India time
+const addMonths = (ym, n) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+const monthStart = ym => Date.parse(ym + "-01T00:00:00Z") - IST; // 12 AM on the 1st
+
+// One month against the month before. Statuses are as of the end of that month, or now for the current month.
+// They use each slot's result as recorded today: nothing says when a slot was wrapped up
+function monthReport(d, ym, now = Date.now()) {
+  const start = monthStart(ym), asOf = Math.min(monthStart(addMonths(ym, 1)), now), current = istDay(now).slice(0, 7) === ym;
+  const slots = counted(d, start, asOf), t = totals(slots), oldestFirst = (a, b) => slotEnd(a) - slotEnd(b);
+  const booked = Object.entries(d.bookings).filter(([, rec]) => rec && !rec.hold).map(([key]) => key).filter(key => slotEnd(key));
+
+  const weeks = []; // Monday to Sunday, cut at the edges of the month
+  for (let ms = start; ms < asOf; ms += DAY) {
+    const day = istDay(ms);
+    if (!weeks.length || new Date(ms + IST).getUTCDay() === 1) weeks.push({ from: day, to: day, slots: 0 });
+    const w = weeks[weeks.length - 1];
+    w.to = day;
+    w.slots += slots.filter(x => x.day === day).length;
+  }
+
+  const stuckAt = ms => new Set(songRows(d, ms).filter(r => r.status === "stuck").map(r => r.key));
+  const before = stuckAt(start), stuck = songRows(d, asOf).filter(r => r.status === "stuck");
+  // went quiet: played in the month or the 14 days before it, but not in the last 14 days of it. A stuck song is stuck, not quiet
+  const last = {}, stuckNow = new Set(stuck.map(r => r.key));
+  for (const x of counted(d, start - 14 * DAY, asOf)) if (x.song && !last[x.song.key]) last[x.song.key] = { key: x.song.key, name: x.song.name, last: x.key };
+  const quiet = Object.values(last).filter(r => slotEnd(r.last) < asOf - 14 * DAY && !stuckNow.has(r.key)).sort((a, b) => a.name.localeCompare(b.name));
+
+  return { ym, current, now: t, before: totals(counted(d, monthStart(addMonths(ym, -1)), start)),
+    open: t.songSlots - t.noGoal - t.closed, weeks, quiet, stuck: stuck.filter(r => !before.has(r.key)),
+    noShows: booked.filter(k => d.noShows[k] && slotEnd(k) > start && slotEnd(k) <= asOf).sort(oldestFirst),
+    done: slots.filter(x => x.song && x.rec.goal && x.rec.outcome === "done").map(x => x.key).sort(oldestFirst),
+    next: current ? booked.filter(k => slotEnd(k) > now).sort(oldestFirst) : [] };
+}
+
+const api = { TIMES, songWords, songKey, notSong, songIdent, slotEnd, slotFlags, istDay, counted, totals, overview, songRows, addMonths, monthStart, monthReport };
 globalThis.MC_STATS = api;
 if (typeof module !== "undefined") module.exports = api;
 })();

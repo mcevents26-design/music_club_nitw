@@ -221,3 +221,80 @@ test("a stuck song is reviewed as a song, and a failed save keeps the flag and t
   assert.deepEqual(c.db.calls.map(r => [r.kind, r.song_key, r.member]), [["stuck", "id:7", undefined]]);
   assert.equal(c.renderVals().revFlags.length, 0);
 });
+
+/* ---------- monthly report ---------- */
+const at = iso => Date.parse(iso);
+
+test("month edges are India time: 11 PM on the 31st is this month, 12 AM is the next", () => {
+  const d = data({
+    [K(20261228, "Thursday", "11-12*")]: rec("A", "Alice"),              // 31 Dec, 11 PM
+    [K(20261228, "Thursday", "12-1*")]: rec("B", "Bob"),                 // starts 1 Jan, 12 AM
+    [K(20261130, "Monday", "12-1*")]: rec("C", "Carol"),                 // starts 1 Dec, 12 AM
+    [K(20261130, "Monday", "11-12*")]: rec("D", "Dave"),                 // 30 Nov, 11 PM
+  });
+  const now = at("2027-01-20T00:00:00Z"), dec = STATS.monthReport(d, "2026-12", now), jan = STATS.monthReport(d, "2027-01", now);
+  assert.deepEqual([dec.before.songSlots, dec.now.songSlots, jan.before.songSlots, jan.now.songSlots], [1, 2, 2, 1]);
+  assert.equal(dec.weeks.reduce((n, w) => n + w.slots, 0), 2, "every slot is in exactly one week");
+  assert.deepEqual(dec.weeks.map(w => w.from.slice(8) + "-" + w.to.slice(8)), ["01-06", "07-13", "14-20", "21-27", "28-31"]);
+  assert.deepEqual([STATS.addMonths("2026-12", 1), STATS.addMonths("2027-01", -1)], ["2027-01", "2026-12"]);
+});
+
+test("a month's counts leave out holds and no-shows, list the no-shows, and count what isn't wrapped up", () => {
+  const gone = K(20261207, "Monday", "6-7"), fin = K(20261207, "Tuesday", "6-7"), soon = K(20261228, "Wednesday", "6-7");
+  const d = data({
+    [gone]: rec("Tum Hi Ho", "Frank", done), [fin]: rec("Tum Hi Ho", "Alice", { ...done, with: ["Bob"] }),
+    [K(20261207, "Wednesday", "6-7")]: rec("Pehla Nasha", "Alice"),
+    [K(20261207, "Thursday", "6-7")]: rec("Pehla Nasha", "Alice", { goal: null }),
+    [K(20261207, "Friday", "6-7")]: rec("practice", "Carol", { goal: null }),
+    [K(20261207, "Saturday", "6-7")]: rec("Setup", "Dave", { hold: true }),
+    [soon]: rec("Pehla Nasha", "Bob"), [K(20261228, "Thursday", "6-7")]: rec("Setup", "Dave", { hold: true }),
+  }, { [gone]: "Saumitra" });
+  const r = STATS.monthReport(d, "2026-12");
+  assert.deepEqual(r.now, { songSlots: 3, practice: 1, songs: 2, members: 3, closed: 1, done: 1, noGoal: 1 });
+  assert.deepEqual([r.current, r.open, r.noShows, r.done, r.next], [true, 1, [gone], [fin], [soon]]);
+  const nov = STATS.monthReport(d, "2026-11");
+  assert.deepEqual([nov.current, nov.now.songSlots, nov.weeks.length, nov.stuck, nov.quiet, nov.noShows, nov.next], [false, 0, 6, [], [], [], []], "an empty month");
+});
+
+test("past months use statuses as of their end: later slots and later months don't change them", () => {
+  const d = data({
+    // stuck by the end of November, sorted out in December
+    [K(20261109, "Monday", "6-7")]: rec("Stuck", "Alice", partly), [K(20261116, "Monday", "6-7")]: rec("Stuck", "Alice", partly),
+    [K(20261123, "Monday", "6-7")]: rec("Stuck", "Alice", partly), [K(20261207, "Monday", "6-7")]: rec("Stuck", "Alice", done),
+    // last played 3 November, back in December
+    [K(20261102, "Tuesday", "6-7")]: rec("Quiet", "Bob", done), [K(20261221, "Monday", "6-7")]: rec("Quiet", "Bob", done),
+    // already quiet before November
+    [K(20261005, "Monday", "6-7")]: rec("Long gone", "Bob", done),
+    [K(20261123, "Tuesday", "6-7")]: rec("Fine", "Bob", done),
+  });
+  const names = l => l.map(x => x.name), nov = STATS.monthReport(d, "2026-11"), dec = STATS.monthReport(d, "2026-12");
+  assert.deepEqual([names(nov.stuck), names(nov.quiet)], [["Stuck"], ["Quiet"]]);
+  assert.deepEqual([names(dec.stuck), names(dec.quiet)], [[], ["Fine", "Stuck"]]);
+});
+
+test("Reports page: opens on this month 'so far', steps back to the first booking and forward to now", () => {
+  const c = portal("Niyati", { server: true, reviewer: "Niyati", tab: "review", revTab: "reports", bookings: {
+    [K(20261221, "Monday", "6-7")]: rec("Tum Hi Ho", "Bob", { ...partly, with: ["Alice"] }), [K(20261123, "Monday", "6-7")]: rec("Tum Hi Ho", "Bob", { goal: null }) } });
+  let v = c.renderVals();
+  assert.deepEqual([v.repTitle, v.repPrev, v.repNext, v.repLists.map(l => l.title)], ["December 2026 · so far", "Nov 2026", "", ["Became stuck", "Went quiet", "No-shows", "Goals done", "Coming up"]]);
+  assert.deepEqual(v.repTiles.map(t => t.value), ["1", "1", "2", "0 of 1", "0"]);
+  assert.match(v.repNoGoal, /^1 song slot .*weren't tracked/);
+  v.onRepPrev();
+  v = c.renderVals();
+  assert.deepEqual([v.repTitle, v.repPrev, v.repNext, v.repLists.length], ["November 2026", "", "Dec 2026", 4]);
+  v.onRepNext();
+  assert.equal(c.state.revMonth, null, "back on the current month, so it moves on by itself");
+  const empty = portal("Niyati", { server: true, reviewer: "Niyati", tab: "review", revTab: "reports" }).renderVals();
+  assert.deepEqual([empty.repPrev, empty.repTiles[0].value, empty.repTiles[3].value], ["", "0", "none wrapped up"]);
+});
+
+test("the email's link opens that month for reviewers only", () => {
+  const real = [globalThis.location, globalThis.history];
+  const open = (c, search) => { globalThis.location = { search, pathname: "/portal" }; globalThis.history = { replaceState() {} }; c.openReportLink(); return [c.state.tab, c.state.revTab, c.state.revMonth]; };
+  const gensec = () => portal("Niyati", { server: true, reviewer: "Niyati" });
+  try {
+    assert.deepEqual(open(gensec(), "?review=2026-11"), ["review", "reports", "2026-11"]);
+    for (const bad of ["?review=2027-01", "?review=2026-13", "?review=<b>", ""]) assert.equal(open(gensec(), bad)[0], "mine", bad);
+    assert.equal(open(portal("Alice", { server: true }), "?review=2026-11")[0], "mine");
+  } finally { [globalThis.location, globalThis.history] = real; }
+});

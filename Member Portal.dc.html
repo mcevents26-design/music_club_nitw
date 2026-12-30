@@ -118,6 +118,17 @@
     .notif-panel{position:fixed!important;top:50px!important;left:0!important;right:0!important;width:100%!important;max-height:70vh!important;border-radius:0!important}
   }
   .mc-name-short{display:none}
+  /* Review reports: Download PDF is the browser's print, in black on white with the rest of the portal left out */
+  @media print{
+    @page{margin:14mm}
+    html,body{background:#fff!important}
+    header,footer,.mc-ptabs-wrap,.mc-noprint,[role="status"]{display:none!important}
+    section{padding:0!important;max-width:none!important}
+    .mc-report,.mc-report *{color:#111!important;background:transparent!important;border-color:#bbb!important}
+    .mc-report .mc-bar{background:#777!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .mc-rep-h{break-after:avoid}
+    .mc-rep-row{break-inside:avoid}
+  }
   @media(min-width:769px){.mc-day-tabs{display:none!important}.mc-ptab-arr{display:none!important}}
 </style>
 </helmet>
@@ -613,12 +624,12 @@
 
   <sc-if value="{{ onReview }}" hint-placeholder-val="{{ false }}">
   <section style="padding:32px 28px 56px;display:flex;flex-direction:column;gap:24px;max-width:860px">
-    <div style="display:flex;flex-direction:column;gap:8px">
+    <div class="mc-noprint" style="display:flex;flex-direction:column;gap:8px">
       <h2 style="margin:0;font-family:'Archivo Black',sans-serif;font-size:30px;letter-spacing:-.015em">Review</h2>
       <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:rgba(243,241,236,.45)">only GenSecs see this tab</span>
     </div>
     <sc-if value="{{ statsErr }}" hint-placeholder-val="{{ false }}"><div role="alert" style="padding:14px 18px;border:1px solid rgba(209,104,46,.5);background:rgba(209,104,46,.12);font-size:13px;color:#f3d5c2">{{ statsErr }}</div></sc-if>
-    <div style="display:flex;flex-wrap:wrap;gap:8px">
+    <div class="mc-noprint" style="display:flex;flex-wrap:wrap;gap:8px">
       <sc-for list="{{ revTabs }}" as="t" hint-placeholder-count="4"><button onClick="{{ t.onClick }}" aria-pressed="{{ t.on }}" class="{{ t.class }}" style="padding:9px 15px;border-radius:999px;font-size:12.5px;cursor:pointer;font-family:inherit">{{ t.label }}</button></sc-for>
     </div>
 
@@ -731,6 +742,58 @@
       </sc-for>
     </div>
     </sc-if>
+    </sc-if>
+
+    <sc-if value="{{ onRevReports }}" hint-placeholder-val="{{ false }}">
+    <div class="mc-report" style="display:flex;flex-direction:column;gap:24px">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <sc-if value="{{ repPrev }}" hint-placeholder-val="{{ true }}"><button onClick="{{ onRepPrev }}" class="mc-noprint" style="padding:9px 14px;border-radius:999px;border:1px solid rgba(243,241,236,.2);background:transparent;color:rgba(243,241,236,.8);font-size:12.5px;cursor:pointer;font-family:inherit" style-hover="border-color:#3d8dbd;color:#f3f1ec">← {{ repPrev }}</button></sc-if>
+          <sc-if value="{{ repNext }}" hint-placeholder-val="{{ false }}"><button onClick="{{ onRepNext }}" class="mc-noprint" style="padding:9px 14px;border-radius:999px;border:1px solid rgba(243,241,236,.2);background:transparent;color:rgba(243,241,236,.8);font-size:12.5px;cursor:pointer;font-family:inherit" style-hover="border-color:#3d8dbd;color:#f3f1ec">{{ repNext }} →</button></sc-if>
+          <button onClick="{{ onRepPrint }}" class="mc-noprint" style="padding:9px 14px;border-radius:999px;border:1px solid rgba(243,241,236,.2);background:transparent;color:rgba(243,241,236,.8);font-size:12.5px;cursor:pointer;font-family:inherit" style-hover="border-color:#3d8dbd;color:#f3f1ec">Download PDF</button>
+        </div>
+        <span style="font-family:'Archivo Black',sans-serif;font-size:22px">{{ repTitle }}</span>
+        <span style="margin-top:-6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.45)">Music Club NITW · {{ repSub }}</span>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+          <sc-for list="{{ repTiles }}" as="t" hint-placeholder-count="5">
+            <div style="display:flex;flex-direction:column;gap:5px;padding:14px 16px;border:1px solid rgba(243,241,236,.12)">
+              <span style="font-size:12px;color:rgba(243,241,236,.6)">{{ t.label }}</span>
+              <span style="font-size:22px;font-weight:600">{{ t.value }}</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.45)">{{ t.before }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid rgba(243,241,236,.12)">
+          <span style="font-size:12px;color:rgba(243,241,236,.6)">Slots booked per week, songs and practice</span>
+          <div role="img" aria-label="{{ repWeeksLabel }}" style="display:flex;gap:6px">
+            <sc-for list="{{ repWeeks }}" as="b" hint-placeholder-count="5">
+              <div title="{{ b.tip }}" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:5px">
+                <span style="font-size:12px">{{ b.n }}</span>
+                <div style="display:flex;align-items:flex-end;justify-content:center;height:90px;width:100%;border-bottom:1px solid rgba(243,241,236,.2)"><span class="mc-bar" style="width:60%;max-width:24px;height:{{ b.h }}px;background:#d1682e;border-radius:4px 4px 0 0"></span></div>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(243,241,236,.5);white-space:nowrap">{{ b.label }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <sc-if value="{{ repNoGoal }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;line-height:1.5;color:rgba(243,241,236,.6)">{{ repNoGoal }}</span></sc-if>
+      </div>
+      <sc-for list="{{ repLists }}" as="l" hint-placeholder-count="4">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <span class="mc-rep-h" style="font-family:'Archivo Black',sans-serif;font-size:16px">{{ l.title }} · {{ l.count }}</span>
+          <span class="mc-rep-h" style="margin-top:-4px;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.45)">{{ l.sub }}</span>
+          <sc-if value="{{ l.any }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;flex-direction:column;border:1px solid rgba(243,241,236,.12)">
+            <sc-for list="{{ l.items }}" as="x" hint-placeholder-count="2">
+              <div class="mc-rep-row" style="display:flex;flex-direction:column;gap:3px;padding:11px 14px;border-bottom:1px solid rgba(243,241,236,.08);overflow-wrap:anywhere">
+                <span style="font-size:13.5px;font-weight:600">{{ x.main }}</span>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(243,241,236,.55)">{{ x.sub }}</span>
+              </div>
+            </sc-for>
+          </div>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
     </sc-if>
 
     <sc-if value="{{ onRevLater }}" hint-placeholder-val="{{ false }}"><div style="padding:20px;border:1px solid rgba(243,241,236,.12);background:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(243,241,236,.4)">this section is coming in a later update</div></sc-if>
@@ -1460,7 +1523,7 @@ const KEY = "mc-portal-v1";
 const split = s => (s || "").split(",").map(x => x.trim()).filter(Boolean);
 
 class Component extends DCLogic {
-  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [], noShows: {}, progOpen: null, reviewer: null, reviews: [], revTab: "overview", revDrafts: {}, noShowErr: "", reviewErr: "" };
+  state = { user: null, tab: "mine", week: 0, bookings: {}, profiles: {}, creds: {}, moms: [], query: "", team: "All", chip: "", loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, loginMode: "signin", loginErr: "", booking: null, bookingSong: "", bookingSongId: null, bookingGoal: "", goalTouched: false, gate: null, bookingErr: "", bookingWith: [], pickQuery: "", saveNote: "", pMajor: "", pMinor: "", pVibe: "", pwOld: "", pwNew: "", pwNote: "", momOpen: null, momForm: false, momTitle: "", momAudience: "Combined", momBody: "", calMonth: new Date().getFullYear() * 12 + new Date().getMonth(), calSelectedDay: null, dbEvents: [], evForm: false, evType: "event", evTitle: "", evDesc: "", evMeet: "", evDate: "", evTime: "", evAllMembers: true, evParticipants: [], notifsOpen: false, moveFrom: null, songs: [], noShows: {}, progOpen: null, reviewer: null, reviews: [], revTab: "overview", revMonth: null, revDrafts: {}, noShowErr: "", reviewErr: "" };
 
   chatCache = {}; // band id → messages, in memory only (never stored on the device)
   async componentDidMount() {
@@ -1478,7 +1541,7 @@ class Component extends DCLogic {
     try {
       this.db = await import("./db.js");
       this.setState({ server: this.db.serverMode });
-      if (!this.db.serverMode) return;
+      if (!this.db.serverMode) return this.openReportLink();
       this.off = this.db.onAuthChange(() => this.pull());
       // closing the tab hangs up, so the band isn't left talking to a silent line
       window.addEventListener("pagehide", () => this.endCall());
@@ -1517,7 +1580,7 @@ class Component extends DCLogic {
         }));
       // reviewer holds the name it was checked for, so it never carries over to someone else on this browser.
       // A failed check (supabase-reviews.sql not run yet) is tried again on the next load
-      if (this.state.reviewer !== name) this.db.isReviewer().then(yes => { if (yes && this.state.user === name) this.setState({ reviewer: name }); }).catch(() => {});
+      if (this.state.reviewer !== name) this.db.isReviewer().then(yes => { if (yes && this.state.user === name) this.setState({ reviewer: name }, () => this.openReportLink()); }).catch(() => {});
       if (this.recapFor !== name) { this.recapFor = name; this.db.loadRecap().then(recap => this.setState({ recap, recapIdx: undefined })).catch(() => {}); }
       this.db.pushStatus().then(pushState => this.setState({ pushState })).catch(() => {});
     } catch (e) {
@@ -1819,6 +1882,21 @@ class Component extends DCLogic {
     const hits = this.state.reviews.filter(r => r.kind === f.kind && r[field] === value && f.keys.every(k => (r.slot_keys || []).includes(k)));
     return hits.find(r => r.reviewer === this.state.user) || hits[0] || null;
   }
+  openReview(patch) { this.setState({ tab: "review", ...patch }, () => { this.pullNoShows(); this.pullReviews(); }); }
+  // opened from the monthly email: /portal?review=2026-12. Only reviewers get here; for anyone else the link is just the portal
+  openReportLink() {
+    const ym = new URLSearchParams(location.search).get("review");
+    if (!ym || !this.isReviewer()) return;
+    history.replaceState(null, "", location.pathname);
+    if (/^20\d\d-(0[1-9]|1[0-2])$/.test(ym) && ym <= STATS.istDay(Date.now()).slice(0, 7)) this.openReview({ revTab: "reports", revMonth: ym });
+  }
+  // the browser names the PDF after the page title
+  printReport(name) {
+    const title = document.title;
+    window.addEventListener("afterprint", () => { document.title = title; }, { once: true });
+    document.title = name;
+    window.print();
+  }
   setRevDraft(id, patch) { this.setState({ revDrafts: { ...this.state.revDrafts, [id]: { ...this.state.revDrafts[id], ...patch } } }); }
   async markReviewed(f, id) {
     const me = this.state.user, draft = this.state.revDrafts[id] || {};
@@ -1847,15 +1925,18 @@ class Component extends DCLogic {
   // everything the Review tab shows. slotRow and flagCard are the ones Progress uses
   reviewVals(slotRow, flagCard) {
     const st = this.state, on = st.tab === "review" && this.isReviewer();
-    const none = { revTabs: [], onRevOverview: false, onRevFlags: false, onRevLater: false, revTiles: [], revBars: [], revBarsLabel: "", revSongs: [], noRevSongs: false, revNoGoal: "", revFlags: [], noRevFlags: false, revDone: [], hasRevDone: false };
+    const none = { revTabs: [], onRevOverview: false, onRevFlags: false, onRevLater: false, revTiles: [], revBars: [], revBarsLabel: "", revSongs: [], noRevSongs: false, revNoGoal: "", revFlags: [], noRevFlags: false, revDone: [], hasRevDone: false,
+      onRevReports: false, repTitle: "", repSub: "", repPrev: "", repNext: "", repTiles: [], repWeeks: [], repWeeksLabel: "", repNoGoal: "", repLists: [] };
     if (!on) return none;
-    const vals = { ...none, onRevOverview: st.revTab === "overview", onRevFlags: st.revTab === "flags", onRevLater: st.revTab === "people" || st.revTab === "reports",
+    const goals = t => t.closed ? t.done + " of " + t.closed : "none wrapped up";
+    const name = (day, opts) => new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
+    const noGoal = (n, when) => n ? n + (n === 1 ? " song slot" : " song slots") + " in " + when + " had no goal, because goals weren't tracked for bookings made before Slot Goals. Songs and members are counted, goals done is not." : "";
+    const vals = { ...none, onRevOverview: st.revTab === "overview", onRevFlags: st.revTab === "flags", onRevLater: st.revTab === "people", onRevReports: st.revTab === "reports",
       revTabs: [["overview", "Overview"], ["flags", "Flags"], ["people", "People"], ["reports", "Reports"]].map(([id, label]) =>
         ({ label, on: st.revTab === id, class: st.revTab === id ? "chip-on" : "chip-off", onClick: () => this.setState({ revTab: id }) })) };
     if (vals.onRevOverview) {
-      const o = STATS.overview(st), rows = STATS.songRows(st), goals = t => t.closed ? t.done + " of " + t.closed : "none wrapped up";
+      const o = STATS.overview(st), rows = STATS.songRows(st);
       const most = Math.max(1, ...o.days.map(d => Math.max(d.now, d.before)));
-      const name = (day, opts) => new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
       const STATUS = { stuck: ["Stuck", "#e8ac86", "rgba(209,104,46,.55)"], quiet: ["No recent slots", "rgba(243,241,236,.7)", "rgba(243,241,236,.25)"], ok: ["On track", "#7cb8db", "rgba(61,141,189,.5)"] };
       vals.revTiles = [["Songs booked", o.now.songSlots, o.before.songSlots], ["Active songs", o.now.songs, o.before.songs],
         ["Active members", o.now.members, o.before.members], ["Goals done", goals(o.now), goals(o.before)]]
@@ -1871,8 +1952,37 @@ class Component extends DCLogic {
           left: row.left, next: r.next ? this.slotLabel(r.next) : "none booked" };
       });
       vals.noRevSongs = rows.length === 0;
-      const n = o.now.noGoal + o.before.noGoal;
-      vals.revNoGoal = n ? n + (n === 1 ? " song slot" : " song slots") + " in these two weeks had no goal, because goals weren't tracked for bookings made before Slot Goals. Songs and members are counted, goals done is not." : "";
+      vals.revNoGoal = noGoal(o.now.noGoal + o.before.noGoal, "these two weeks");
+    }
+    if (vals.onRevReports) {
+      const thisMonth = STATS.istDay(Date.now()).slice(0, 7), ym = st.revMonth || thisMonth, r = STATS.monthReport(st, ym);
+      const first = STATS.istDay(Math.min(Date.now(), ...Object.entries(st.bookings).filter(([k, rec]) => rec && this.slotEnd(k)).map(([k]) => this.slotEnd(k) - 36e5))).slice(0, 7);
+      const month = (m, opts) => name(m + "-01", opts || { month: "long", year: "numeric" }), short = m => month(m, { month: "short", year: "numeric" });
+      const prev = STATS.addMonths(ym, -1), next = STATS.addMonths(ym, 1), all = t => t.songSlots + t.practice, split = t => t.songSlots + " songs, " + t.practice + " practice";
+      const go = m => () => this.setState({ revMonth: m === thisMonth ? null : m });
+      const slot = key => { const x = slotRow(key); return { main: x.song + " · " + x.when, sub: x.people, goal: x.goal, by: st.bookings[key].by }; };
+      Object.assign(vals, {
+        repTitle: month(ym) + (r.current ? " · so far" : ""),
+        repSub: (r.current ? "as of now" : "as of the end of the month, with results as recorded today") + " · no-shows and holds left out of the counts",
+        repPrev: ym > first ? short(prev) : "", onRepPrev: go(prev), repNext: r.current ? "" : short(next), onRepNext: go(next),
+        onRepPrint: () => this.printReport("Music Club report " + month(ym)),
+        repTiles: [["Slots booked", all(r.now), split(r.now) + " · " + short(prev) + ": " + all(r.before)], ["Active songs", r.now.songs, short(prev) + ": " + r.before.songs],
+          ["Active members", r.now.members, short(prev) + ": " + r.before.members], ["Goals done", goals(r.now), short(prev) + ": " + goals(r.before)],
+          ["Not wrapped up", r.open, "ended slots with a goal"]].map(([label, value, before]) => ({ label, value: String(value), before })),
+        repNoGoal: noGoal(r.now.noGoal + r.before.noGoal, "these two months")
+      });
+      const most = Math.max(1, ...r.weeks.map(w => w.slots));
+      vals.repWeeks = r.weeks.map(w => { const label = +w.from.slice(8) + (w.to === w.from ? "" : "–" + +w.to.slice(8));
+        return { label, n: String(w.slots), h: Math.round(w.slots / most * 90), tip: label + " " + month(ym, { month: "short" }) + ": " + w.slots }; });
+      vals.repWeeksLabel = "Slots booked per week. " + vals.repWeeks.map(w => w.tip).join("; ");
+      const song = x => ({ main: x.name, sub: "last slot " + this.slotLabel(x.last) });
+      vals.repLists = [
+        ["Became stuck", "the last 3 closed slots ended partly or missed", r.stuck.map(x => ({ ...song(x), sub: song(x).sub + (st.bookings[x.last].leftover ? " · left: " + st.bookings[x.last].leftover : "") }))],
+        ["Went quiet", r.current ? "no slot in the last 14 days" : "no slot in the last 14 days of the month", r.quiet.map(song)],
+        ["No-shows", "marked by that day's manager", r.noShows.map(k => ({ main: slot(k).main, sub: "booked by " + slot(k).by }))],
+        ["Goals done", "", r.done.map(k => ({ main: slot(k).main, sub: slot(k).goal }))],
+        ...(r.current ? [["Coming up", "booked from now on", r.next.map(slot)]] : [])
+      ].map(([title, sub, items]) => ({ title, sub, items, count: String(items.length), any: items.length > 0 }));
     }
     if (vals.onRevFlags) {
       const day = iso => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
@@ -2231,14 +2341,14 @@ class Component extends DCLogic {
       signOut: () => {
         if (this.db && this.db.serverMode) this.db.signOut();
         this.chatCache = {};
-        this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [], reviewer: null, reviews: this.onServer() ? [] : st.reviews, revDrafts: {}, revTab: "overview", tab: "mine" }); this.recapFor = null;
+        this.persist({ user: null, account: null, loginEmail: "", loginPass: "", otp: "", otpToken: "", otpSent: false, recapIdx: undefined, recap: [], reviewer: null, reviews: this.onServer() ? [] : st.reviews, revDrafts: {}, revTab: "overview", revMonth: null, tab: "mine" }); this.recapFor = null;
       },
       onMine: st.tab === "mine", onSongs: st.tab === "songs", onChat: st.tab === "chat", onDay: st.tab === "day", onJam: st.tab === "jam", onSkills: st.tab === "skills", onProfile: st.tab === "profile", onMinutes: st.tab === "minutes", onEvents: st.tab === "events",
       goMine: () => this.setState({ tab: "mine" }), goSongs: () => this.setState({ tab: "songs" }), goChat: () => this.setState({ tab: "chat" }), goDay: () => this.setState({ tab: "day" }, () => this.pullNoShows()),
       goProgress: () => this.setState({ tab: "progress" }, () => this.pullNoShows()),
       canReview: this.isReviewer(), onReview: st.tab === "review" && this.isReviewer(),
       statsErr: [st.noShowErr, st.reviewErr].filter(Boolean).join(" · "), progErr: this.isTracker() && !!st.noShowErr,
-      goReview: () => this.setState({ tab: "review" }, () => { this.pullNoShows(); this.pullReviews(); }),
+      goReview: () => this.openReview({}),
       reviewTabClass: st.tab === "review" ? "tab-active" : "tab-inactive",
       progressTabClass: st.tab === "progress" ? "tab-active" : "tab-inactive", onProgress: st.tab === "progress", goJam: () => this.setState({ tab: "jam" }), goSkills: () => this.setState({ tab: "skills" }),
       goMinutes: () => this.setState({ tab: "minutes" }),

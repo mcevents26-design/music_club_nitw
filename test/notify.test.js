@@ -17,10 +17,11 @@ const MEMBERS = [
 let tables, sent, log; // log: pushes and row updates, in the order they happened
 function query(rows) {
   const q = { then: (ok, err) => Promise.resolve({ data: rows, error: null }).then(ok, err) };
-  for (const m of ["select", "gte", "lt", "in", "match", "delete"]) q[m] = () => q;
+  for (const m of ["select", "gte", "lt", "in", "match", "delete", "order"]) q[m] = () => q;
   q.update = patch => ({ ...q, match: where => { log.push({ update: patch, where }); return q; }, eq: (col, v) => { log.push({ update: patch, where: { [col]: v } }); return q; } });
   q.eq = (col, v) => query(rows.filter(r => !(col in r) || r[col] === v)); // filters on columns the fake rows have
   q.ilike = (col, v) => query(rows.filter(r => String(r[col]).toLowerCase() === String(v).toLowerCase()));
+  q.range = (a, b) => query(rows.slice(a, b + 1));
   q.maybeSingle = async () => ({ data: rows[0] || null });
   return q;
 }
@@ -303,5 +304,45 @@ describe("band chat encryption (db.js)", () => {
     const [iv, ct] = body.slice(3).split(":");
     const flipped = "e1:" + iv + ":" + (ct[0] === "A" ? "B" : "A") + ct.slice(1);
     await assert.rejects(db.decryptText(raw, flipped), "tampered message");
+  });
+});
+
+describe("monthly report email", () => {
+  const todaysSlots = require("../api/todays-slots");
+  const STATS = require("../review-stats.js");
+  const b = (day, song, extra) => ({ week: 20261207, day, slot: "6-7", song, song_id: null, booked_by: "Alice", players: ["Bob"], hold: false, goal: "run", outcome: "done", leftover: null, ...extra });
+  const run = async iso => {
+    process.env.CRON_SECRET = "s";
+    mock.timers.enable({ apis: ["Date"], now: new Date(iso) });
+    try { return await call(todaysSlots, { method: "GET", headers: { authorization: "Bearer s" } }); }
+    finally { mock.timers.reset(); delete process.env.CRON_SECRET; }
+  };
+  const reports = () => sent.filter(m => /report/.test(m.subject));
+  beforeEach(() => { Object.assign(tables, { reviewers: [{ name: "Bob" }], songs: [], no_shows: [{ week: 20261207, day: "Friday", slot: "6-7", marked_by: "Alice" }],
+    bookings: [b("Monday", "Tilak"), b("Tuesday", "Tilak", { outcome: "partly" }), b("Wednesday", "practice", { goal: null, outcome: null }), b("Friday", "Tilak"), b("Saturday", "Setup", { hold: true })] }); });
+
+  test("goes to reviewers on the 1st, India time, with last month's counts, a link and no names", async () => {
+    const r = await run("2027-01-01T01:30:00Z"); // 7 AM IST
+    assert.equal(r.body.reports, 1);
+    const [m] = reports();
+    assert.deepEqual([reports().length, m.to, m.subject], [1, "bob@student.nitw.ac.in", "Music Club report: December 2026"]);
+    assert.match(m.text, /Slots booked: 3 \(November 2026: 0\)/);
+    assert.match(m.text, /Goals done: 1 of 2/);
+    assert.match(m.text, /No-shows: 1/);
+    assert.match(m.text, /\/portal\?review=2026-12/);
+    for (const name of ["Alice", "Bob", "Tilak"]) assert.ok(!(m.text + m.html).includes(name), name);
+    assert.equal(sent.length, 3, "and the digest still reaches both members");
+  });
+
+  test("not on any other day", async () => {
+    assert.equal((await run("2026-12-31T01:30:00Z")).body.reports, 0);
+    assert.equal(reports().length, 0);
+  });
+
+  test("a failure sends no report but never stops the digest", async () => {
+    const real = STATS.monthReport, quiet = mock.method(console, "error", () => {});
+    STATS.monthReport = () => { throw new Error("broken"); };
+    try { assert.equal((await run("2027-01-01T01:30:00Z")).body.reports, 0); } finally { STATS.monthReport = real; quiet.mock.restore(); }
+    assert.deepEqual([reports().length, sent.length], [0, 2]);
   });
 });
