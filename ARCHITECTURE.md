@@ -267,6 +267,12 @@ Not built: scores or penalties, member check-in, and automatic messages.
 
 **Monthly email.** On the 1st, `todays-slots` first emails everyone in `reviewers` last month's counts and a link (`/portal?review=2026-12`). `api/_monthly-report.js` reads the rows and calls the same `monthReport()`, so page and email can't disagree. It has no names, of members or songs. If anything can't be read, no report is sent, and the daily digest still goes out. It's a snapshot: the page changes if a slot is wrapped up later.
 
+**Semesters.** `semesters()` works them out from `ACAD_EVENTS`: entries titled "End-Semester Exams" with tag `exam`. Exams ending within 30 days of each other close the same semester, on the latest end date, and the next one starts the day after. The first starts at the calendar's first date. With no later exam in the calendar, the last semester stays open. Add new dates to `ACAD_EVENTS` without removing old ones, or past semesters lose their edges. Bookings from before the calendar's first date appear in monthly pages only.
+
+**People and the semester report.** A slot is 1 hour, counted once for each person on it, as booker or player. The semester report has one row per member, sorted by name. A member's page shows a month (against the month before) or a semester. "Slots they booked" lists results only for slots they booked themselves, including no-shows, which never count as hours. A song's result is its latest wrapped-up slot they were on. "Left over most often" groups the same words, ignoring case and punctuation, so "bridge" and "the bridge" stay apart. Local mode has no club list, so People shows whoever is on a booking.
+
+**Semester notes** are `reviews` rows of kind `semester`, with `semester` set to its first day, so a note written after the exams still belongs to the right one. Other review notes show in the semester they were written in.
+
 **Notes are private.** `reviews` is not in the realtime publication (same reason as `no_shows`), so the portal reloads it when the tab opens. In server mode, notes are never written to `localStorage` and are cleared on sign-out.
 
 **Loading everything.** Supabase returns 1,000 rows at most per request. `allRows()` in `db.js` reads bookings, no-show marks and reviews page by page, sorted by primary key, until none are left. If any page fails the whole load fails, so stats are never built on part of the data. If no-show marks can't be loaded, trackers see an error, because those slots would otherwise be counted.

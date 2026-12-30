@@ -10,7 +10,12 @@ const TIMES = ["9-10","10-11","11-12","12-1","1-2","2-3","3-4","4-5","5-6","6-7"
 // eslint-disable-next-line no-useless-escape, no-misleading-character-class -- must stay the same list as the SQL
 const songWords = s => (s || "").toLowerCase().replace(/[\s!-\/:-@\[\\\]^_`{-~☀-➿️‍\u{1F000}-\u{1FAFF}]+/gu, " ").trim();
 // one song if only spaces or doubled letters differ: "NainaMorey" = "Naina Morey", "kannulo" = "kanulo". Same rule as song_key() in supabase-song-dedupe.sql
-const songKey = s => songWords(s).replace(/ /g, "").replace(/(.)\1+/gu, "$1");
+// Remembered per name: a semester's counts ask for the same few hundred names hundreds of thousands of times
+const songKeys = new Map();
+const songKey = s => {
+  if (!songKeys.has(s)) songKeys.set(s, songWords(s).replace(/ /g, "").replace(/(.)\1+/gu, "$1"));
+  return songKeys.get(s);
+};
 // any name containing practice, reel shoot, recording, meet… is a slot, not a song: it never gets a song id
 const notSong = s => /(^| )(practice|personal|session|slot|solo|self|individual|recording|record|shooting|shoot|reel|reels|video|meet|meeting|meetup)( |$)/.test(songWords(s));
 
@@ -139,7 +144,74 @@ function monthReport(d, ym, now = Date.now()) {
     next: current ? booked.filter(k => slotEnd(k) > now).sort(oldestFirst) : [] };
 }
 
-const api = { TIMES, songWords, songKey, notSong, songIdent, slotEnd, slotFlags, istDay, counted, totals, overview, songRows, addMonths, monthStart, monthReport };
+/* ---------- people and semesters ---------- */
+const addDays = (day, n) => new Date(Date.parse(day + "T00:00:00Z") + n * DAY).toISOString().slice(0, 10);
+// from the start of one India day to the end of another (null = still open), never past now
+const span = (from, to, now = Date.now()) => ({ start: Date.parse(from + "T00:00:00Z") - IST, end: to ? Math.min(Date.parse(addDays(to, 1) + "T00:00:00Z") - IST, now) : now });
+const monthSpan = (ym, now) => span(ym + "-01", addDays(addMonths(ym, 1) + "-01", -1), now);
+
+// Semesters that have started, newest first: { from, to, name }. "End-Semester Exams" in the academic calendar close one, and exams
+// ending within 30 days of each other close the same one. to is null while the calendar has no later exam
+function semesters(events, now = Date.now()) {
+  const ends = [], list = [];
+  for (const end of events.filter(e => e.tag === "exam" && e.title.startsWith("End-Semester Exams")).map(e => e.end || e.date).sort()) {
+    const last = ends[ends.length - 1];
+    if (last && end <= addDays(last, 30)) ends[ends.length - 1] = end; else ends.push(end);
+  }
+  let from = events.map(e => e.date).sort()[0];
+  for (const to of [...ends, null]) {
+    if (!from || from > istDay(now)) break;
+    const [y, m] = (to || addDays(from, 120)).split("-").map(Number);
+    list.push({ from, to, name: (m >= 7 ? "Autumn " : "Spring ") + y });
+    from = to && addDays(to, 1);
+  }
+  return list.reverse();
+}
+
+// a slot's result. Song slots without a goal are from before Slot Goals
+const resultOf = rec => !rec.goal ? "untracked" : rec.outcome || "open";
+
+// hours for each name, in one pass over the slots. A slot is 1 hour, counted once per person however they're on it
+function hoursTable(d, names, { start, end }) {
+  const rows = new Map(names.map(name => [name, { name, songs: new Set(), songHours: 0, practiceHours: 0 }]));
+  for (const x of counted(d, start, end)) for (const p of x.people) {
+    const row = rows.get(p);
+    if (!row) continue;
+    if (x.song) { row.songs.add(x.song.key); row.songHours++; } else row.practiceHours++;
+  }
+  return [...rows.values()].map(r => ({ ...r, songs: r.songs.size })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// one member's songs and hours. A song's result is its latest wrapped-up slot they were on, or how its latest slot stands
+function personStats(d, name, { start, end }) {
+  const slots = counted(d, start, end).filter(x => x.people.includes(name)), songs = {}; // newest first
+  for (const x of slots) if (x.song) {
+    const s = songs[x.song.key] = songs[x.song.key] || { key: x.song.key, name: x.song.name, hours: 0, result: resultOf(x.rec), closed: false };
+    s.hours++;
+    if (!s.closed && x.rec.goal && x.rec.outcome) { s.result = x.rec.outcome; s.closed = true; }
+  }
+  const songHours = slots.filter(x => x.song).length;
+  return { songs: Object.values(songs).sort((a, b) => a.name.localeCompare(b.name)), songHours, practiceHours: slots.length - songHours, days: slots.map(x => x.day) };
+}
+
+// slots a member booked, newest first, each with its result. No-shows are listed here, though they never count as hours.
+// Practice slots have no result, so they're here only as no-shows
+function bookedBy(d, name, { start, end }) {
+  return Object.entries(d.bookings).map(([key, rec]) => ({ key, rec, end: slotEnd(key) }))
+    .filter(x => x.rec && !x.rec.hold && x.rec.by === name && x.end && x.end > start && x.end <= end && (d.noShows[x.key] || !notSong(x.rec.song)))
+    .sort((a, b) => b.end - a.end)
+    .map(x => ({ key: x.key, result: d.noShows[x.key] ? "noshow" : resultOf(x.rec), left: x.rec.leftover || "" }));
+}
+
+// what was left over most often in those slots: { text, count }, the latest one on a tie. Only spelling, case and punctuation are evened out
+function mostLeft(booked) {
+  const by = {};
+  for (const x of booked) if (x.left && (x.result === "partly" || x.result === "missed")) (by[songWords(x.left)] = by[songWords(x.left)] || { text: x.left, count: 0 }).count++;
+  return Object.values(by).reduce((best, x) => !best || x.count > best.count ? x : best, null);
+}
+
+const api = { TIMES, songWords, songKey, notSong, songIdent, slotEnd, slotFlags, istDay, counted, totals, overview, songRows, addMonths, monthStart, monthReport,
+  monthSpan, span, semesters, hoursTable, personStats, bookedBy, mostLeft };
 globalThis.MC_STATS = api;
 if (typeof module !== "undefined") module.exports = api;
 })();

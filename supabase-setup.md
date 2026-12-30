@@ -194,7 +194,7 @@ delete from reviewers where name = 'Old GenSec';
 insert into reviewers (name) values ('New GenSec');  -- exactly as in members.name
 ```
 
-The tab's Overview, Flags and Reports need no more SQL. The monthly report email goes to everyone in `reviewers` on the 1st, so add a name there to receive it. Mark reviewed adds a row to `reviews`, and Undo deletes it.
+The tab's Overview, Flags, People and Reports need no more SQL. The monthly report email goes to everyone in `reviewers` on the 1st, so add a name there to receive it. Mark reviewed adds a row to `reviews`, and Undo deletes it.
 
 Don't add `reviews` to realtime: it would leak undo events to members. If you ever run `supabase-no-shows.sql` again, run `supabase-reviews.sql` again after it, or reviewers lose the no-show marks.
 
