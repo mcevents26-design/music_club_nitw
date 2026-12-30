@@ -1,9 +1,12 @@
 // Morning digest: every member gets one personal email listing today's jam slots (or saying they have none).
+// On the 1st it also emails the GenSecs last month's report.
 // Triggered once a day by the Vercel cron in vercel.json (Vercel sends "Authorization: Bearer $CRON_SECRET").
 const nodemailer = require("nodemailer");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 const { pushTo } = require("./_push");
+const { sendMonthlyReport } = require("./_monthly-report");
+const { addMonths, istDay } = require("../review-stats.js");
 const { DAYS, slotHour, hourLabel } = require("./_slots");
 
 const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
@@ -43,6 +46,13 @@ module.exports = async (req, res) => {
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
   });
   const dateFmt = ist.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+  // on the 1st, first of all: the GenSecs' report on last month. If it fails, the digest still goes out
+  let reports = 0;
+  if (ist.getUTCDate() === 1) {
+    try { reports = await sendMonthlyReport(sb, transporter, emailOf, addMonths(istDay(Date.now()).slice(0, 7), -1)); }
+    catch (e) { console.error("Monthly report error:", e.message); }
+  }
 
   let sent = 0;
   // every member gets one: their slots, or a "nothing today" note
@@ -103,5 +113,5 @@ module.exports = async (req, res) => {
     if (mine.length) await pushTo(sb, [name], { title: `Good morning, ${first}! ${count} today`, body: mine.map(s => `${hourLabel(s.hour)} ${s.song}`).join(" · "), tag: "today-" + week + "-" + day });
   }
 
-  res.status(200).json({ day, week, withSlots: Object.keys(byPerson).length, sent });
+  res.status(200).json({ day, week, withSlots: Object.keys(byPerson).length, sent, reports });
 };
