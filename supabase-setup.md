@@ -194,6 +194,8 @@ delete from reviewers where name = 'Old GenSec';
 insert into reviewers (name) values ('New GenSec');  -- exactly as in members.name
 ```
 
+The tab's Overview and Flags need no more SQL. Mark reviewed adds a row to `reviews`, and Undo deletes it.
+
 Don't add `reviews` to realtime: it would leak undo events to members. If you ever run `supabase-no-shows.sql` again, run `supabase-reviews.sql` again after it, or reviewers lose the no-show marks.
 
 **New tables need a grant.** Since 30 October 2026, Supabase gives new tables no API access by default, so every new `create table` also needs `grant select, ... on <table> to authenticated` (and `service_role` if an `api/` function reads it).
