@@ -298,3 +298,96 @@ test("the email's link opens that month for reviewers only", () => {
     assert.equal(open(portal("Alice", { server: true }), "?review=2026-11")[0], "mine");
   } finally { [globalThis.location, globalThis.history] = real; }
 });
+
+/* ---------- people and semesters ---------- */
+const ACAD = new Function(code.match(/const ACAD_EVENTS = \[[\s\S]*?\n\];/)[0] + "\nreturn ACAD_EVENTS;")();
+
+test("semesters: exams within 30 days close the same one; the next starts the day after; the last stays open", () => {
+  assert.deepEqual(STATS.semesters(ACAD), [{ from: "2026-11-26", to: "2027-04-08", name: "Spring 2027" }, { from: "2026-07-13", to: "2026-11-25", name: "Autumn 2026" }]);
+  const on = iso => STATS.semesters(ACAD, at(iso))[0].from;
+  assert.equal(on("2026-11-25T18:29:00Z"), "2026-07-13", "25 Nov, 11:59 PM in India");
+  assert.equal(on("2026-11-25T18:30:00Z"), "2026-11-26", "26 Nov, 12 AM in India");
+  assert.deepEqual(STATS.semesters(ACAD, at("2027-05-01T00:00:00Z"))[0], { from: "2027-04-09", to: null, name: "Autumn 2027" });
+});
+
+test("hours: one per slot for the booker and each player, practice apart, holds and no-shows left out", () => {
+  const gone = K(20261221, "Friday", "6-7");
+  const d = data({
+    [K(20261221, "Monday", "6-7")]: rec("Tum Hi Ho", "Bob", { ...partly, with: ["Alice", "Bob"] }),
+    [K(20261221, "Tuesday", "6-7")]: rec("tum hi ho", "Alice"),
+    [K(20261221, "Wednesday", "6-7")]: rec("Old Song", "Alice", { goal: null }),
+    [K(20261221, "Thursday", "6-7")]: rec("practice", "Alice", { goal: null, with: ["Zed"] }),
+    [K(20261221, "Saturday", "6-7")]: rec("Setup", "Alice", { hold: true }),
+    [gone]: rec("Pehla Nasha", "Alice"),
+    [K(20261116, "Wednesday", "11-12*")]: rec("Last term", "Alice", done), // 18 Nov
+    [K(20261123, "Wednesday", "11-12*")]: rec("Last term", "Alice", done), // 25 Nov, 11 PM: still Autumn
+    [K(20261123, "Wednesday", "12-1*")]: rec("New term", "Alice", done),   // 26 Nov, 12 AM: Spring
+  }, { [gone]: "Divya" });
+  const [spring, autumn] = STATS.semesters(ACAD).map(s => STATS.span(s.from, s.to));
+  assert.deepEqual(STATS.hoursTable(d, ["Zoe", "Bob", "Alice"], spring), [
+    { name: "Alice", songs: 3, songHours: 4, practiceHours: 1 }, { name: "Bob", songs: 1, songHours: 1, practiceHours: 0 }, { name: "Zoe", songs: 0, songHours: 0, practiceHours: 0 }], "by name, with zeros");
+  assert.deepEqual(STATS.hoursTable(d, ["Alice"], autumn)[0].songHours, 2);
+  const p = STATS.personStats(d, "Alice", spring);
+  assert.deepEqual(p.songs.map(s => [s.name, s.hours, s.result]), [["New term", 1, "done"], ["Old Song", 1, "untracked"], ["tum hi ho", 2, "partly"]], "the latest wrapped-up result");
+  assert.deepEqual([p.songHours, p.practiceHours], [4, 1], "same as the report");
+  assert.deepEqual(STATS.bookedBy(d, "Alice", spring).map(x => x.result), ["noshow", "untracked", "open", "done"], "only slots they booked; the no-show is listed");
+  assert.deepEqual(STATS.personStats(d, "Alice", STATS.monthSpan("2026-11")).songHours, 3);
+});
+
+test("the part left over most often evens out case and punctuation, and ignores done slots and no-shows", () => {
+  const x = (left, result = "partly") => ({ left, result });
+  assert.deepEqual(STATS.mostLeft([x("Outro"), x("bridge!"), x("Bridge", "missed"), x("outro", "noshow"), x("outro", "done")]), { text: "bridge!", count: 2 });
+  assert.equal(STATS.mostLeft([x("")]), null);
+});
+
+test("People: search, flags still to review, last review; tapping a name in the report opens their semester", () => {
+  const a = K(20261221, "Monday", "6-7"), review = { id: 1, kind: "noshow", member: "Bob", slot_keys: [a], note: "spoke", reviewer: "Jaeden", created_at: "2026-12-28T06:30:00Z" };
+  const c = portal("Niyati", { server: true, reviewer: "Niyati", tab: "review", revTab: "people", noShows: { [a]: "Saumitra" }, bookings: { [a]: rec("Tum Hi Ho", "Bob"), [K(20261221, "Tuesday", "6-7")]: rec("Tum Hi Ho", "Alice") } });
+  let v = c.renderVals();
+  assert.deepEqual(v.revPeople.map(p => [p.name, p.songs, p.last, p.flags]), [["Alice", "1 song", "not reviewed yet", ""], ["Bob", "0 songs", "not reviewed yet", "no-show: 1 slot"]]);
+  c.setState({ reviews: [review] });
+  v.onRevQuery({ target: { value: " bo" } });
+  v = c.renderVals();
+  assert.deepEqual(v.revPeople.map(p => [p.name, p.last, p.flags]), [["Bob", "last review 28 Dec 2026", ""]]);
+  c.setState({ revTab: "reports", repView: "semester" });
+  v = c.renderVals();
+  assert.deepEqual([v.onRevSem, v.onRevReports, v.semTitle, v.semRows.length], [true, false, "Spring 2027 · so far", 2]);
+  v.onSem({ target: { value: "2026-07-13" } });
+  assert.equal(c.renderVals().semDates, "13 Jul 2026 to 25 Nov 2026");
+  c.renderVals().semRows.find(r => r.name === "Bob").onOpen();
+  v = c.renderVals();
+  assert.deepEqual([v.onRevPerson, v.perName, v.perSem, v.semValue], [true, "Bob", true, "2026-07-13"]);
+});
+
+test("member page: a month against the one before, their slots with goals, and the last note", () => {
+  const c = portal("Niyati", { server: true, reviewer: "Niyati", tab: "review", revTab: "people", revPerson: "Bob",
+    reviews: [{ id: 2, kind: "wrap", member: "Bob", note: "newer", reviewer: "Jaeden", created_at: "2026-12-28T06:30:00Z" }, { id: 1, kind: "wrap", member: "Bob", note: "older", reviewer: "Jaeden", created_at: "2026-12-01T06:30:00Z" }],
+    bookings: { [K(20261221, "Monday", "6-7")]: rec("Tum Hi Ho", "Bob", partly), [K(20261123, "Tuesday", "6-7")]: rec("Tum Hi Ho", "Alice", { with: ["Bob"] }) } });
+  let v = c.renderVals();
+  assert.deepEqual([v.perTitle, v.perNext, v.perTiles.map(t => t.value + " / " + t.before)], ["December 2026 · so far", "", ["1 / Nov 2026: 1", "1 / Nov 2026: 1", "0 / Nov 2026: 0"]]);
+  assert.deepEqual(v.perSlots.map(s => [s.goal, s.result, s.left]), [["full run", "Partly", "bridge"]]);
+  assert.deepEqual(v.perResults.map(r => r.label + " " + r.n), ["Done 0", "Partly 1", "Missed 0", "Not wrapped up 0", "No-show 0"]);
+  assert.deepEqual(v.perNotes.map(n => n.note), ["newer"]);
+  v.onPerPrev();
+  v = c.renderVals();
+  assert.deepEqual([v.perTitle, v.perSlots.length, v.perSongs[0].result], ["November 2026", 0, "Not wrapped up"], "they played, but Alice booked it");
+});
+
+test("member page: a semester's notes; a note written later still belongs to the semester it's about", async () => {
+  const note = (id, extra) => ({ id, kind: "wrap", member: "Bob", note: "n" + id, semester: null, reviewer: "Jaeden", created_at: "2026-12-10T06:30:00Z", ...extra });
+  const c = portal("Niyati", { server: true, reviewer: "Niyati", tab: "review", revTab: "people", revPerson: "Bob", perView: "semester",
+    bookings: { [K(20261221, "Monday", "6-7")]: rec("Tum Hi Ho", "Bob", partly) },
+    reviews: [note(5, { member: "Alice" }), note(4, { note: null }), note(3, { kind: "semester", semester: "2026-07-13" }), note(2), note(1, { created_at: "2026-11-01T06:30:00Z" })] });
+  c.db = fakeDb();
+  let v = c.renderVals();
+  assert.deepEqual([v.perNotes.map(n => n.note), v.perLeft, v.perBars.map(b => b.label + b.n)], [["n2"], "bridge · 1 slot", ["Nov0", "Dec1"]]);
+  await v.onPerSave();
+  assert.deepEqual([c.renderVals().perErr, c.db.calls.length], ["Write a note first", 0]);
+  v.onPerDraft({ target: { value: "good term" } });
+  await c.renderVals().onPerSave();
+  assert.deepEqual(c.db.calls, [{ kind: "semester", member: "Bob", semester: "2026-11-26", note: "good term" }]);
+  v = c.renderVals();
+  assert.deepEqual([v.perNotes.map(n => [n.note, n.canUndo]), v.perDraft], [[["good term", true], ["n2", false]], ""]);
+  c.setState({ revSem: "2026-07-13" });
+  assert.deepEqual(c.renderVals().perNotes.map(n => n.note), ["n3", "n1"]);
+});
