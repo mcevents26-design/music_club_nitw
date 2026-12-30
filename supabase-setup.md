@@ -185,7 +185,7 @@ If the tracker admin changes, edit the name in `is_slot_tracker()` here and `TRA
 
 ## Review tab: GenSecs
 
-Run `supabase-reviews.sql` once in the SQL Editor, after `supabase-no-shows.sql`. It adds the `reviewers` table (who sees the Review tab, currently Niyati and Jaeden), the `reviews` table (readable only by reviewers) and `is_reviewer()`. It also lets reviewers see no-show marks and every song on Progress. If it stops with a foreign key error, a name in the `insert into reviewers` line doesn't match `members.name` exactly: fix the name and run it again. Until it has run, nobody sees the Review tab.
+Run `supabase-reviews.sql` once in the SQL Editor, after `supabase-no-shows.sql`. It adds the `reviewers` table (who sees the Review tab, currently Niyati, Jaeden and Chivukula Vydik), the `reviews` table (readable only by reviewers) and `is_reviewer()`. It also lets reviewers see no-show marks and every song on Progress. If it stops with a foreign key error, a name in the `insert into reviewers` line doesn't match `members.name` exactly: fix the name and run it again. Until it has run, nobody sees the Review tab.
 
 When the GenSecs change:
 

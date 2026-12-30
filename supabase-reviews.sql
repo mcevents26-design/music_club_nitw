@@ -6,7 +6,7 @@ create table if not exists reviewers (
 );
 alter table reviewers enable row level security;
 -- no policies: change this list here in the SQL Editor. Names must match members.name exactly
-insert into reviewers (name) values ('Niyati'), ('Jaeden') on conflict (name) do nothing;
+insert into reviewers (name) values ('Niyati'), ('Jaeden'), ('Chivukula Vydik') on conflict (name) do nothing;
 
 create or replace function is_reviewer() returns boolean
 language sql stable security definer set search_path = public as $$
