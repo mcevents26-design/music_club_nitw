@@ -103,6 +103,19 @@ function minutesCutoff() {
   return d.toISOString().slice(0, 10);
 }
 
+// Supabase returns 1,000 rows at most per request, so tables that keep growing are read page by page until none are left.
+// page(from) runs one request starting at that row; it must sort by a unique key, or rows could repeat or go missing.
+export async function allRows(page) {
+  const rows = [];
+  for (;;) {
+    const { data, error } = await page(rows.length);
+    if (error) throw error;
+    if (!data.length) return rows;
+    rows.push(...data);
+  }
+}
+const PAGE = 1000;
+
 // True once the songs table exists (supabase-songs.sql has been run). Until then
 // bookings keep working on song names alone.
 export let songsEnabled = false;
@@ -127,18 +140,18 @@ export async function load() {
   const cut = minutesCutoff();
   const [members, bookings, profiles, minutes, songs] = await Promise.all([
     c.from("members").select("name,branch,year,team,major_skill,minor_skill,vibe,email").order("name"),
-    c.from("bookings").select("*"),
+    allRows(from => c.from("bookings").select("*").order("week").order("day").order("slot").range(from, from + PAGE - 1)),
     c.from("profiles").select("member_name,major_skill,minor_skill,vibe"),
     c.from("minutes").select("id,meeting_date,title,audience,author,body").gte("meeting_date", cut).order("meeting_date", { ascending: false }),
     c.from("songs").select("id,name").order("name")
   ]);
   songsEnabled = !songs.error;
 
-  const err = [members, bookings, profiles, minutes].find(r => r.error);
+  const err = [members, profiles, minutes].find(r => r.error);
   if (err) throw err.error;
 
   const bookingMap = {};
-  for (const b of bookings.data) {
+  for (const b of bookings) {
     let w = b.week;
     // ponytail: old rows have relative week (0,1,-1…); convert to absolute Monday YYYYMMDD using created_at
     if (w < 10000 && b.created_at) {
@@ -225,8 +238,7 @@ export async function closeSlot(key, outcome, leftover) {
 export async function loadNoShows() {
   if (!serverMode) return localState().noShows || {};
   const c = await client();
-  const { data, error } = await c.from("no_shows").select("week,day,slot,marked_by");
-  if (error) return {}; // table missing (SQL not run) or not allowed: no marks
+  const data = await allRows(from => c.from("no_shows").select("week,day,slot,marked_by").order("week").order("day").order("slot").range(from, from + PAGE - 1));
   return Object.fromEntries(data.map(r => ["w" + r.week + "|" + r.day + "|" + r.slot, r.marked_by]));
 }
 
@@ -237,6 +249,50 @@ export async function markNoShow(key, on) {
   const { week, day, slot } = parseKey(key);
   const { error } = await c.rpc(on ? "mark_no_show" : "unmark_no_show", { w: week, d: day, s: slot });
   if (error) throw error;
+}
+
+/* ---------- reviews (supabase-reviews.sql) ---------- */
+// Only reviewers (GenSecs) can read or add them; the database checks. Not live-updated, for the same reason as no-shows.
+
+// local mode has no reviewers list: the portal decides there
+export async function isReviewer() {
+  if (!serverMode) return false;
+  const c = await client();
+  const { data, error } = await c.rpc("is_reviewer");
+  if (error) throw error;
+  return data === true;
+}
+
+// newest first
+export async function loadReviews() {
+  if (!serverMode) return localState().reviews || [];
+  const c = await client();
+  return allRows(from => c.from("reviews").select("*").order("id", { ascending: false }).range(from, from + PAGE - 1));
+}
+
+// r = { kind, member or song_key, slot_keys, note, semester }; returns the saved row
+export async function addReview(r, reviewer) {
+  const row = { kind: r.kind, member: r.member || null, song_key: r.song_key || null, slot_keys: r.slot_keys || [],
+    note: (r.note || "").trim().slice(0, 500) || null, semester: r.semester || null, reviewer };
+  if (!serverMode) {
+    const old = localState().reviews || [];
+    const saved = { id: Math.max(0, ...old.map(x => x.id)) + 1, ...row, created_at: new Date().toISOString() };
+    saveLocal({ reviews: [saved, ...old] });
+    return saved;
+  }
+  const c = await client();
+  const { data, error } = await c.from("reviews").insert(row).select("*").single();
+  if (error) throw error;
+  return data;
+}
+
+// your own review only
+export async function undoReview(id) {
+  if (!serverMode) return saveLocal({ reviews: (localState().reviews || []).filter(r => r.id !== id) });
+  const c = await client();
+  const { data, error } = await c.from("reviews").delete().eq("id", id).select("id");
+  if (error) throw error;
+  if (!data.length) throw new Error("Only the reviewer who saved this can undo it"); // the database skips rows that aren't yours without an error
 }
 
 // Returns the id of the song with this name, creating it if it's new.
