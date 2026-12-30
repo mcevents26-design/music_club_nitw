@@ -29,12 +29,15 @@ create table if not exists reviews (
   song_key   text,
   slot_keys  text[] not null default '{}',
   note       text check (char_length(note) <= 500),
-  semester   date, -- first day of the semester a 'semester' note is about: notes are often written after it ends
   reviewer   text not null references members(name) on delete cascade,
   created_at timestamptz not null default now(),
-  check (num_nonnulls(member, song_key) = 1),
-  check ((kind = 'semester') = (semester is not null))
+  check (num_nonnulls(member, song_key) = 1)
 );
+-- first day of the semester a 'semester' note is about: notes are often written after it ends.
+-- Added separately so this file also updates a reviews table made before the column existed
+alter table reviews add column if not exists semester date;
+alter table reviews drop constraint if exists reviews_semester_check;
+alter table reviews add constraint reviews_semester_check check ((kind = 'semester') = (semester is not null));
 alter table reviews enable row level security;
 drop policy if exists "reviewers read reviews" on reviews;
 create policy "reviewers read reviews" on reviews for select using ( is_reviewer() );
